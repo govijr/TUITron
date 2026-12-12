@@ -1,0 +1,89 @@
+// The platform-specific parts of `axtui build` and `axtui package`: bundling shared libraries,
+// signing, disk images and notarization. They drive the platform's own tools (otool,
+// install_name_tool, codesign, hdiutil, notarytool on macOS; ldd, patchelf, appimagetool on Linux).
+#pragma once
+
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <string>
+
+#include "config.hpp"
+
+namespace axhost::pkg {
+
+namespace fs = std::filesystem;
+
+// Quotes an argument for the shell.
+std::string quote(const std::string& s);
+// Runs a shell command. Captures stdout and stderr together into output if given.
+bool run(const std::string& command, std::string* output = nullptr);
+bool have(const char* tool);
+
+// True for an executable or library in the platform's format (Mach-O, ELF or PE).
+bool is_native_binary(const fs::path& file);
+
+// Copies every non-system shared library `binary` needs, and what those need, into lib_dir, and
+// points binary and the copies at them by relative paths, so the app runs on machines without
+// them installed. Paths to libraries outside the app (rpaths) are removed.
+// macOS and Linux; on Windows the DLLs beside axtui-host are copied by the caller instead.
+bool bundle_libraries(const fs::path& binary, const fs::path& lib_dir, std::string& error);
+
+// ---- macOS ----
+
+// Signs everything in an .app, innermost first, with the identity in mac.sign ("-" is ad hoc).
+// A real identity also gets the hardened runtime and a secure timestamp, which notarization needs.
+bool sign_app(const fs::path& app, const MacConfig& mac, std::string& error);
+bool sign_file(const fs::path& file, const std::string& identity, std::string& error);
+
+// Makes a compressed disk image holding the app and a link to /Applications.
+bool make_dmg(const fs::path& app, const fs::path& dmg, const std::string& volume_name, std::string& error);
+
+// ---- Notarization ----
+//
+// Credentials, first found wins, so a CI job can override a profile named in axtui.toml:
+//   AXTUI_NOTARY_KEY (a .p8 path, or the key's text), AXTUI_NOTARY_KEY_ID, AXTUI_NOTARY_ISSUER (team keys)
+//   AXTUI_NOTARY_APPLE_ID, AXTUI_NOTARY_TEAM_ID, AXTUI_NOTARY_PASSWORD (an app-specific password)
+//   a keychain profile saved with `xcrun notarytool store-credentials`
+// Secrets stay in the environment: commands refer to them as $VARIABLES, so they never appear in
+// what axtui builds or prints.
+class NotaryAuth {
+ public:
+  NotaryAuth() = default;
+  NotaryAuth(NotaryAuth&&) noexcept;
+  NotaryAuth& operator=(NotaryAuth&&) noexcept;
+  ~NotaryAuth();
+
+  std::string args;         // notarytool arguments
+  std::string description;  // "the keychain profile x", for messages
+  fs::path temp_key;        // a key written from AXTUI_NOTARY_KEY's text, removed afterwards
+};
+
+// profile may be empty. Explains every way to provide credentials when none is found.
+std::optional<NotaryAuth> notary_auth(const std::string& profile, std::string& error);
+
+struct Submission {
+  std::string id;
+  std::string status;  // Accepted, Invalid, Rejected or In Progress
+  std::string message;
+};
+
+// Checks a file is signed well enough to be accepted, so a doomed upload fails here instead.
+bool check_notarizable(const fs::path& file, std::string& error);
+
+// Uploads a .dmg, .pkg, .zip or .app (zipped for the upload). With wait, returns once Apple has
+// decided, or after timeout; then submission.status says how it went.
+bool notary_submit(const fs::path& file, const NotaryAuth& auth, bool wait, Submission& submission, std::string& error,
+                   const std::function<void(const std::string&)>& say);
+bool notary_info(const std::string& id, const NotaryAuth& auth, Submission& submission, std::string& error);
+// Apple's report on a submission: what was wrong with each file, for a rejected one.
+std::string notary_log(const std::string& id, const NotaryAuth& auth);
+// Attaches the ticket to the file, so it opens without a network check.
+bool staple(const fs::path& file, std::string& error);
+
+// ---- Linux ----
+
+// Makes an AppImage from a built app folder with appimagetool.
+bool make_appimage(const fs::path& app_dir, const AppConfig& config, const fs::path& out, std::string& error);
+
+}  // namespace axhost::pkg

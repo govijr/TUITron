@@ -4,7 +4,7 @@
 #include <iostream>
 
 #define main globe_main
-#include "../examples/globe/main.cpp"
+#include "../main.cpp"
 #undef main
 
 static int failures = 0;

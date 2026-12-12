@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "config.hpp"
+#include "package.hpp"
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -52,11 +53,25 @@ void usage() {
       "  init [program]   write an axtui.toml for a program (a file to bundle, or an installed command)\n"
       "  check            read the config and show what it resolves to\n"
       "  run              run the app in a window, without packaging it\n"
-      "  build            package the app into dist/: Name.app on macOS, a folder elsewhere\n\n"
+      "  build            build the app into dist/: Name.app on macOS, a folder elsewhere\n"
+      "  package          build, then make a file to hand out: .dmg (macOS), .AppImage (Linux), .zip (Windows)\n"
+      "  notarize [file]  macOS: have Apple notarize a signed .dmg, .pkg, .zip or .app (default: package's .dmg)\n\n"
       "options:\n"
       "  -c, --config FILE   default ./axtui.toml\n"
       "  -o, --out DIR       where build puts the app, default dist next to the config\n"
-      "  --force             init: overwrite an existing axtui.toml\n",
+      "  --sign IDENTITY     macOS: sign with this identity instead of macos.sign (\"-\" is ad hoc)\n"
+      "  --notarize          macOS: notarize the disk image even if macos.notarize isn't set\n"
+      "  --profile NAME      macOS: notarize with this keychain profile (implies --notarize)\n"
+      "  --no-notarize       macOS: skip notarizing even if macos.notarize is set\n"
+      "  --no-wait           macOS: send it to Apple and return; finish later with axtui notarize --check\n"
+      "  --check             notarize: see how a --no-wait submission went, and staple it if accepted\n"
+      "                      (exits 3 while Apple is still checking it)\n"
+      "  --id ID             notarize --check: the submission to look up (default: the one recorded beside the file)\n"
+      "  --force             init: overwrite an existing axtui.toml\n\n"
+      "notarization credentials, first found wins:\n"
+      "  AXTUI_NOTARY_KEY (.p8 path or its text), AXTUI_NOTARY_KEY_ID, AXTUI_NOTARY_ISSUER   App Store Connect API key\n"
+      "  AXTUI_NOTARY_APPLE_ID, AXTUI_NOTARY_TEAM_ID, AXTUI_NOTARY_PASSWORD                Apple ID, app-specific password\n"
+      "  --profile, or macos.notarize = \"profile\"      from: xcrun notarytool store-credentials profile\n",
       kVersion);
 }
 
@@ -90,31 +105,9 @@ std::optional<fs::path> find_host(std::string& error) {
   return std::nullopt;
 }
 
-std::string shell_quote(const std::string& s) {
-#if defined(_WIN32)
-  return "\"" + s + "\"";
-#else
-  std::string out = "'";
-  for (char c : s) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
-  return out + "'";
-#endif
-}
-
-bool run_quiet(const std::string& command) {
-#if defined(_WIN32)
-  return std::system((command + " >NUL 2>&1").c_str()) == 0;
-#else
-  return std::system((command + " >/dev/null 2>&1").c_str()) == 0;
-#endif
-}
-
-bool have_tool(const char* name) {
-#if defined(_WIN32)
-  return run_quiet(std::string("where ") + name);
-#else
-  return run_quiet(std::string("command -v ") + name);
-#endif
-}
+std::string shell_quote(const std::string& s) { return pkg::quote(s); }
+bool run_quiet(const std::string& command) { return pkg::run(command); }
+bool have_tool(const char* name) { return pkg::have(name); }
 
 void write_file(const fs::path& path, const std::string& text) {
   std::ofstream f(path, std::ios::binary);
@@ -136,7 +129,8 @@ struct Args {
   std::vector<std::string> positional;
   fs::path config = "axtui.toml";
   fs::path out;
-  bool force = false;
+  std::string sign, profile, id;
+  bool force = false, notarize = false, no_notarize = false, no_wait = false, check = false;
 };
 
 std::optional<Args> parse(int argc, char** argv) {
@@ -164,7 +158,15 @@ std::optional<Args> parse(int argc, char** argv) {
       auto v = value();
       if (!v) return std::nullopt;
       a.out = *v;
-    } else if (s == "--force") a.force = true;
+    } else if (s == "--sign" || s == "--profile" || s == "--id") {
+      auto v = value();
+      if (!v) return std::nullopt;
+      (s == "--sign" ? a.sign : s == "--profile" ? a.profile : a.id) = *v;
+    } else if (s == "--notarize") a.notarize = true;
+    else if (s == "--no-notarize") a.no_notarize = true;
+    else if (s == "--no-wait") a.no_wait = true;
+    else if (s == "--check") a.check = true;
+    else if (s == "--force") a.force = true;
     else if (s.rfind("-", 0) == 0) {
       fail("unknown option " + s + " (see axtui --help)");
       return std::nullopt;
@@ -221,11 +223,15 @@ int cmd_init(const Args& a) {
     << "# background = \"16161a\"\n"
     << "# foreground = \"e6e6e6\"\n\n"
     << "[env]\n"
-    << "# MY_APP_MODE = \"desktop\"\n";
+    << "# MY_APP_MODE = \"desktop\"\n\n"
+    << "# [macos]   # to share the app with other Macs (axtui package)\n"
+    << "# sign = \"Developer ID Application: Your Name (TEAMID)\"   # see: security find-identity -v -p codesigning\n"
+    << "# notarize = \"my-notary-profile\"   # from: xcrun notarytool store-credentials my-notary-profile\n"
+    << "#                                  # or true, with AXTUI_NOTARY_* environment variables in CI\n";
   write_file(a.config, o.str());
   std::printf("wrote %s\n", a.config.string().c_str());
   if (a.positional.empty()) std::printf("set app.exec to your program, then run `axtui run`\n");
-  else std::printf("try it with `axtui run`, package it with `axtui build`\n");
+  else std::printf("try it with `axtui run`, build it with `axtui build`, or a .dmg with `axtui package`\n");
   return 0;
 }
 
@@ -316,7 +322,8 @@ std::string info_plist(const AppConfig& c, const std::string& executable, bool h
   kv("CFBundlePackageType", "APPL");
   kv("CFBundleShortVersionString", c.version);
   kv("CFBundleVersion", c.version);
-  kv("LSMinimumSystemVersion", "12.0");
+  kv("LSMinimumSystemVersion", c.macos.minimum_system_version);
+  if (!c.macos.category.empty()) kv("LSApplicationCategoryType", c.macos.category);
   if (has_icon) kv("CFBundleIconFile", "AppIcon");
   o << "  <key>NSHighResolutionCapable</key>\n  <true/>\n"
        "  <key>NSSupportsAutomaticGraphicsSwitching</key>\n  <true/>\n"
@@ -338,46 +345,55 @@ bool clear_output(const fs::path& path, std::string& error) {
   return !ec;
 }
 
-int cmd_build(const Args& a) {
-  std::string error;
-  const auto loaded = load_config(a.config, error);
-  if (!loaded) return fail(error);
-  const AppConfig& c = *loaded;
-  const auto host = find_host(error);
-  if (!host) return fail(error);
+struct Built {
+  fs::path root;      // Name.app, or the app folder
+  fs::path launcher;  // what to run
+};
 
-  const fs::path out_dir = a.out.empty() ? c.file.parent_path() / "dist" : fs::absolute(a.out);
+// Lays out the app, bundles its libraries and (on macOS) signs it. Shared by build and package.
+std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std::string& error) {
+  const auto host = find_host(error);
+  if (!host) return std::nullopt;
   const std::string exe_name = safe_name(c.name);
 #if defined(__APPLE__)
   const fs::path root = out_dir / (c.name + ".app");
   const fs::path exe_dir = root / "Contents" / "MacOS";
   const fs::path resources = root / "Contents" / "Resources";
+  const fs::path lib_dir = root / "Contents" / "Frameworks";
 #else
   const fs::path root = out_dir / exe_name;
   const fs::path exe_dir = root;
   const fs::path resources = root;
+  const fs::path lib_dir = root / "lib";
 #endif
+  const fs::path launcher = exe_dir / (exe_name + kExe);
+  auto die = [&](std::string message) -> std::optional<Built> {
+    error = std::move(message);
+    return std::nullopt;
+  };
 
   try {
-    if (!clear_output(root, error)) return fail(error);
+    if (!clear_output(root, error)) return std::nullopt;
     fs::create_directories(exe_dir);
     fs::create_directories(resources / "app");
 
     // The host, named after the app, so the OS shows the app's name for it.
-    copy_into(*host, exe_dir / (exe_name + kExe));
+    copy_into(*host, launcher);
 
     // The program and what goes with it, under app/. The bundled config points at them there.
     AppConfig bundled = c;
+    std::vector<fs::path> programs;  // native binaries whose libraries get bundled
     if (!c.exec.empty()) {
       bundled.exec = resources / "app" / c.exec.filename();
       copy_into(c.exec, bundled.exec);
+      if (pkg::is_native_binary(bundled.exec)) programs.push_back(bundled.exec);
     }
     bundled.include.clear();
     for (const auto& inc : c.include) {
       std::error_code ec;
-      if (!fs::exists(inc, ec)) return fail("app.include: nothing at " + inc.string());
-      const fs::path to = resources / "app" / inc.filename();
+      if (!fs::exists(inc, ec)) return die("app.include: nothing at " + inc.string());
       if (inc == c.exec) continue;
+      const fs::path to = resources / "app" / inc.filename();
       copy_into(inc, to);
       bundled.include.push_back(to);
     }
@@ -399,40 +415,208 @@ int cmd_build(const Args& a) {
 #if defined(__APPLE__)
       const fs::path icns = resources / "AppIcon.icns";
       if (c.icon.extension() == ".icns") copy_into(c.icon, icns);
-      else if (!make_icns(c.icon, icns, error)) return fail(error);
-      has_icon = true;
+      else if (!make_icns(c.icon, icns, error)) return std::nullopt;
 #else
       copy_into(c.icon, resources / ("icon" + c.icon.extension().string()));
-      has_icon = true;
 #endif
+      has_icon = true;
     }
 
     write_file(resources / "axtui.toml", "# Written by axtui build. Paths are relative to this file.\n" + to_toml(bundled, resources));
 
+    // Shared libraries: the host's (SDL and what it needs) and the program's, so the app runs on
+    // machines that don't have them installed.
+#if defined(_WIN32)
+    for (const auto& e : fs::directory_iterator(host->parent_path()))
+      if (e.is_regular_file() && e.path().extension() == ".dll") copy_into(e.path(), exe_dir / e.path().filename());
+#else
+    if (!pkg::bundle_libraries(launcher, lib_dir, error)) return std::nullopt;
+    for (const auto& p : programs)
+      if (!pkg::bundle_libraries(p, lib_dir, error)) return std::nullopt;
+#endif
+
 #if defined(__APPLE__)
     write_file(root / "Contents" / "Info.plist", info_plist(c, exe_name, has_icon));
-    // Apple silicon only runs signed code; an ad-hoc signature is enough on this Mac.
-    // Signing for other Macs (Developer ID, notarization) comes with `axtui sign`.
-    if (have_tool("codesign") && !run_quiet("codesign --force --deep --sign - " + shell_quote(root.string())))
-      std::fprintf(stderr, "axtui: warning: ad-hoc signing failed; the app may not open on Apple silicon\n");
+    // Apple silicon runs only signed code. Ad hoc ("-") runs on this Mac; a Developer ID runs on others.
+    if (!pkg::sign_app(root, c.macos, error)) return std::nullopt;
 #elif !defined(_WIN32)
     std::ostringstream desktop;
-    desktop << "[Desktop Entry]\nType=Application\nName=" << c.name << "\nExec=" << (root / exe_name).string() << "\nTerminal=false\n";
+    desktop << "[Desktop Entry]\nType=Application\nName=" << c.name << "\nExec=" << launcher.string() << "\nTerminal=false\n";
     if (has_icon) desktop << "Icon=" << (root / ("icon" + c.icon.extension().string())).string() << "\n";
     desktop << "StartupWMClass=" << exe_name << "\n";
     write_file(root / (exe_name + ".desktop"), desktop.str());
 #endif
   } catch (const fs::filesystem_error& e) {
-    return fail(std::string("couldn't write the app: ") + e.what());
+    return die(std::string("couldn't write the app: ") + e.what());
+  }
+  return Built{root, launcher};
+}
+
+std::optional<AppConfig> load_for_build(const Args& a, std::string& error) {
+  auto c = load_config(a.config, error);
+  if (!c) return std::nullopt;
+  if (!a.sign.empty()) c->macos.sign = a.sign;
+  if (!a.profile.empty()) c->macos.notary_profile = a.profile;
+  if (a.notarize || !a.profile.empty()) c->macos.notarize = true;
+  if (a.no_notarize) c->macos.notarize = false;
+  if (c->macos.notarize && c->macos.sign == "-") {
+    error = "notarizing needs a Developer ID Application identity: set macos.sign or pass --sign";
+    return std::nullopt;
+  }
+  return c;
+}
+
+// ---- notarize ----
+
+// A --no-wait submission is recorded beside the file, so --check can find it.
+fs::path record_path(const fs::path& file) { return file.parent_path() / (file.filename().string() + ".notarization"); }
+
+void say(const std::string& s) {
+  std::printf("%s\n", s.c_str());
+  std::fflush(stdout);
+}
+
+// What to do with a submission's status: staple it, explain the rejection, or say it's still going.
+// Exit codes: 0 notarized (or submitted, for --no-wait), 1 failed or rejected, 3 still being checked
+// when asked with --check, so a script can poll it.
+int finish_submission(const fs::path& file, const pkg::Submission& sub, const pkg::NotaryAuth& auth, bool checking = false) {
+  std::error_code ec;
+  if (sub.status == "Accepted") {
+    say("Apple accepted it; attaching the ticket so it opens offline too");
+    std::string error;
+    if (!pkg::staple(file, error)) return fail(error);
+    fs::remove(record_path(file), ec);
+    say("notarized " + file.string() + ": it opens on any Mac without warnings");
+    return 0;
+  }
+  if (sub.status == "In Progress") {
+    write_file(record_path(file), sub.id + "\n");
+    say("submitted as " + sub.id + "; Apple is still checking it");
+    say("finish with: axtui notarize --check " + pkg::quote(file.string()));
+    return checking ? 3 : 0;
+  }
+  fs::remove(record_path(file), ec);
+  std::string why = "Apple didn't accept it (" + (sub.status.empty() ? std::string("no status") : sub.status) + ")";
+  if (!sub.message.empty()) why += ": " + sub.message;
+  why += "\nApple's report:\n" + pkg::notary_log(sub.id, auth);
+  return fail(why);
+}
+
+// The disk image axtui package makes for a config, when notarize is given no file.
+fs::path default_package(const AppConfig& c, const Args& a) {
+  const fs::path out_dir = a.out.empty() ? c.file.parent_path() / "dist" : fs::absolute(a.out);
+  return out_dir / (safe_name(c.name) + "-" + c.version + ".dmg");
+}
+
+int cmd_notarize(const Args& a) {
+#if !defined(__APPLE__)
+  (void)a;
+  return fail("notarization is for macOS apps; run it on a Mac");
+#else
+  std::string error;
+  // The config is optional here: it gives a default file and profile.
+  std::optional<AppConfig> c;
+  std::error_code ec;
+  if (fs::exists(a.config, ec)) {
+    c = load_config(a.config, error);
+    if (!c) return fail(error);
+  }
+  fs::path file;
+  if (!a.positional.empty()) file = fs::absolute(a.positional[0]);
+  else if (c) file = default_package(*c, a);
+  else return fail("which file? axtui notarize path/to/App.dmg (or run it next to an axtui.toml)");
+  const std::string profile = !a.profile.empty() ? a.profile : c ? c->macos.notary_profile : std::string();
+
+  auto auth = pkg::notary_auth(profile, error);
+  if (!auth) return fail(error);
+
+  if (a.check) {
+    std::string id = a.id;
+    if (id.empty()) {
+      std::ifstream in(record_path(file));
+      std::getline(in, id);
+    }
+    if (id.empty()) return fail("no submission recorded for " + file.filename().string() + "; pass --id, or submit it with axtui notarize");
+    pkg::Submission sub;
+    if (!pkg::notary_info(id, *auth, sub, error)) return fail(error);
+    return finish_submission(file, sub, *auth, true);
   }
 
-  std::printf("built %s\n", root.string().c_str());
+  if (!pkg::check_notarizable(file, error)) return fail(error);
+  pkg::Submission sub;
+  if (!pkg::notary_submit(file, *auth, !a.no_wait, sub, error, say)) return fail(error);
+  return finish_submission(file, sub, *auth);
+#endif
+}
+
+int cmd_build(const Args& a) {
+  std::string error;
+  const auto c = load_for_build(a, error);
+  if (!c) return fail(error);
+  const fs::path out_dir = a.out.empty() ? c->file.parent_path() / "dist" : fs::absolute(a.out);
+  const auto built = build_app(*c, out_dir, error);
+  if (!built) return fail(error);
+
+  std::printf("built %s\n", built->root.string().c_str());
 #if defined(__APPLE__)
-  std::printf("open it with: open %s\n", shell_quote(root.string()).c_str());
+  std::printf("signed %s\n", c->macos.sign == "-" ? "ad hoc (runs on this Mac; set macos.sign to share it)" : ("as " + c->macos.sign).c_str());
+  std::printf("open it with: open %s\n", pkg::quote(built->root.string()).c_str());
 #elif defined(_WIN32)
-  std::printf("run it with: %s\n", (root / (exe_name + kExe)).string().c_str());
+  std::printf("run it with: %s\n", built->launcher.string().c_str());
 #else
-  std::printf("run it with: %s (or install %s.desktop into ~/.local/share/applications)\n", (root / exe_name).string().c_str(), exe_name.c_str());
+  std::printf("run it with: %s (or install %s.desktop into ~/.local/share/applications)\n", built->launcher.string().c_str(),
+              safe_name(c->name).c_str());
+#endif
+  return 0;
+}
+
+// build, then a file to hand out: a .dmg on macOS (signed and notarized if configured), an
+// AppImage on Linux, a .zip on Windows.
+int cmd_package(const Args& a) {
+  std::string error;
+  const auto c = load_for_build(a, error);
+  if (!c) return fail(error);
+#if defined(__APPLE__)
+  // Find credentials before spending time on a build that couldn't be notarized.
+  std::optional<pkg::NotaryAuth> auth;
+  if (c->macos.notarize) {
+    auth = pkg::notary_auth(c->macos.notary_profile, error);
+    if (!auth) return fail(error);
+  }
+#endif
+  const fs::path out_dir = a.out.empty() ? c->file.parent_path() / "dist" : fs::absolute(a.out);
+  const auto built = build_app(*c, out_dir, error);
+  if (!built) return fail(error);
+  std::printf("built %s\n", built->root.string().c_str());
+  const std::string base = safe_name(c->name) + "-" + c->version;
+
+#if defined(__APPLE__)
+  const fs::path dmg = out_dir / (base + ".dmg");
+  if (!pkg::make_dmg(built->root, dmg, c->name, error)) return fail(error);
+  if (c->macos.sign != "-" && !pkg::sign_file(dmg, c->macos.sign, error)) return fail(error);
+  say("made " + dmg.string());
+  if (auth) {
+    pkg::Submission sub;
+    if (!pkg::notary_submit(dmg, *auth, !a.no_wait, sub, error, say)) return fail(error);
+    return finish_submission(dmg, sub, *auth);
+  } else if (c->macos.sign == "-") {
+    say("signed ad hoc, so other Macs will refuse it; set macos.sign and macos.notarize to share it");
+  } else {
+    say("signed but not notarized, so other Macs will warn before opening it; set macos.notarize to fix that");
+  }
+#elif defined(_WIN32)
+  const fs::path zip = out_dir / (base + ".zip");
+  std::string out;
+  if (!pkg::run("tar -a -c -f " + pkg::quote(zip.string()) + " -C " + pkg::quote(out_dir.string()) + " " + pkg::quote(built->root.filename().string()), &out))
+    return fail("couldn't make the zip:\n" + out);
+  say("made " + zip.string());
+#else
+  std::string arch;
+  pkg::run("uname -m", &arch);
+  while (!arch.empty() && (arch.back() == '\n' || arch.back() == '\r')) arch.pop_back();
+  const fs::path image = out_dir / (base + "-" + arch + ".AppImage");
+  if (!pkg::make_appimage(built->root, *c, image, error)) return fail(error);
+  say("made " + image.string());
 #endif
   return 0;
 }
@@ -446,5 +630,7 @@ int main(int argc, char** argv) {
   if (args->command == "check") return cmd_check(*args);
   if (args->command == "run") return cmd_run(*args);
   if (args->command == "build") return cmd_build(*args);
+  if (args->command == "package") return cmd_package(*args);
+  if (args->command == "notarize") return cmd_notarize(*args);
   return fail("unknown command " + args->command + " (see axtui --help)");
 }

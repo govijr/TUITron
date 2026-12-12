@@ -23,6 +23,14 @@
 //
 //   [env]
 //   MY_APP_MODE = "desktop"
+//
+//   [macos]                          # used by axtui build and axtui package
+//   sign = "Developer ID Application: Your Name (TEAMID)"   # default "-": ad hoc, runs only on this Mac
+//   entitlements = "entitlements.plist"
+//   notarize = "my-notary-profile"   # a keychain profile from `xcrun notarytool store-credentials`, or true
+//                                    # to take credentials only from AXTUI_NOTARY_* environment variables (CI)
+//   minimum_system_version = "12.0"
+//   category = "public.app-category.developer-tools"
 #pragma once
 
 #include <cstdint>
@@ -46,6 +54,15 @@ struct WindowConfig {
   std::string background = "16161a", foreground = "e6e6e6";
 };
 
+struct MacConfig {
+  std::string sign = "-";           // a codesigning identity, or "-" for ad hoc
+  fs::path entitlements;            // absolute once loaded, or empty
+  bool notarize = false;            // axtui package notarizes the disk image
+  std::string notary_profile;       // keychain profile; AXTUI_NOTARY_* environment variables take precedence
+  std::string minimum_system_version = "12.0";
+  std::string category;             // LSApplicationCategoryType
+};
+
 struct AppConfig {
   fs::path file;  // where it was read from; relative paths below are resolved against its folder
   std::string name, id, version = "0.1.0";
@@ -58,6 +75,7 @@ struct AppConfig {
   bool shell_env = false;
   std::map<std::string, std::string> env;
   WindowConfig window;
+  MacConfig macos;
 
   // The program and its arguments, ready to start.
   std::vector<std::string> argv() const;

@@ -1,4 +1,5 @@
 build*/
+dist/
 shots/
 *.log
 third_party/

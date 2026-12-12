@@ -1,0 +1,42 @@
+# AXTUI Desktop: runs any terminal UI program as a desktop app.
+#   config/  reading axtui.toml, shared by the host and the CLI
+#   host/    axtui-host, the window: SDL3 for windows and input, SDL3_ttf for glyphs, libghostty-vt as the terminal
+#   cli/     axtui, which makes, runs, builds, packages and notarizes apps
+# Cross-platform. Builds by itself (cmake -S desktop -B build-desktop) or from the top-level project.
+cmake_minimum_required(VERSION 3.20)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  project(axtui_desktop VERSION 0.1.0 LANGUAGES C CXX)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/AxtuiDefaults.cmake)
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+else()
+  enable_language(C)
+endif()
+
+find_package(SDL3 REQUIRED CONFIG)
+find_package(SDL3_ttf REQUIRED CONFIG)
+
+# libghostty-vt, pinned to a release. Its CMake wrapper runs zig (0.17.x) to build it.
+# A local checkout in third_party/ghostty is used if present; otherwise it's downloaded.
+include(FetchContent)
+set(AXTUI_GHOSTTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ghostty")
+if(EXISTS "${AXTUI_GHOSTTY_DIR}/CMakeLists.txt" AND NOT DEFINED FETCHCONTENT_SOURCE_DIR_GHOSTTY)
+  set(FETCHCONTENT_SOURCE_DIR_GHOSTTY "${AXTUI_GHOSTTY_DIR}")
+endif()
+FetchContent_Declare(ghostty
+  GIT_REPOSITORY https://github.com/ghostty-org/ghostty.git
+  GIT_TAG vt-1.1.0
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(ghostty)
+
+# toml++ reads axtui.toml (header-only, MIT).
+FetchContent_Declare(tomlplusplus
+  GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
+  GIT_TAG v3.4.0
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(tomlplusplus)
+
+add_subdirectory(config)
+add_subdirectory(host)
+add_subdirectory(cli)
+
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/AxtuiBundle.cmake)

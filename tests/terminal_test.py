@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Runs gx-ui in a small terminal that understands kitty graphics, and checks what it would show."""
+"""Runs apps made with the library in a small terminal that understands kitty graphics, and checks what it would show."""
 import base64, fcntl, mmap, os, pty, re, select, signal, struct, subprocess, sys, tempfile, termios, time, zlib
 import _posixshmem
 
-AX = os.path.abspath(sys.argv[1])
-HELLO, KEYS, GLOBE = (os.path.abspath(p) for p in sys.argv[2:5])
-FEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "quakes.csv")
+HELLO, KEYS = (os.path.abspath(p) for p in sys.argv[1:3])
 COLS, ROWS, CW, CH = 80, 24, 10, 20
 failures = 0
 
@@ -22,17 +20,15 @@ class Terminal:
         self.buf, self.raw, self.images, self.pending = b"", b"", {}, None
         self.cursor, self.alt, self.names, self.errors, self.kinds, self.clip = (1, 1), False, [], [], set(), None
         self.home = tempfile.TemporaryDirectory()
-        cwd = os.path.join(self.home.name, "Desktop/x/ax")
-        os.makedirs(cwd)
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             for k in ("TMUX", "STY", "AXTUI_FONT", "NO_MOTION", "AXTUI_SHM", "AXTUI_LOG", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"):
                 os.environ.pop(k, None)
             os.environ["HOME"] = os.path.realpath(self.home.name)
             os.environ.update(dict(env))
-            os.chdir(cwd)
+            os.chdir(self.home.name)
             time.sleep(0.1)  # until the size is set
-            os.execv(app or AX, [app or AX, *args])
+            os.execv(app or HELLO, [app or HELLO, *args])
         self.before = termios.tcgetattr(self.fd)
         self.resize(cols, rows)
 
@@ -225,38 +221,25 @@ def cpu(pid):
 
 for shm in (True, False):
     how = "shared memory" if shm else "direct"
-    t = Terminal(shm=shm, early=b"hi", env={"AXTUI_SHM": "1"})
+    t = Terminal(shm=shm, env={"AXTUI_SHM": "1"})
     t.ready()
     screen, whole = t.screen()
     check(t.kinds == {"s" if shm else "d"}, f"{how}: is used", t.kinds)
     check(whole, f"{how}: images cover the screen once, with no gaps or leftovers", len(t.images))
-    t.send("\x7f\x7f")  # what was typed during the checks isn't lost, so it can be deleted
-    t.pump(0.6)
-    after, _ = t.screen()
-    check(screen != after, f"{how}: keys typed while starting are kept")
-    with tempfile.NamedTemporaryFile(suffix=".png") as f:
-        subprocess.run([AX, "--shot", "start", f.name, "--size", f"{COLS}x{ROWS}", "--cell", f"{CW}x{CH}"], check=True)
-        check(after == png(f.name), f"{how}: the screen matches the renderer exactly")
     c0 = cpu(t.pid)
     idle = t.pump(2)
     check(idle == 0 and cpu(t.pid) - c0 <= 0.01, f"{how}: idle sends nothing and uses no CPU", (idle, cpu(t.pid) - c0))
     n = len(t.raw)
-    t.send("x")
+    t.send("\r")
     t.pump(0.5)
     sent = t.raw[n:].count(b"a=T")
     check(1 <= sent <= 2, f"{how}: a key press only sends what changed", sent)
+    check(t.screen()[0] != screen, f"{how}: the key press shows")
     t.resize(60, 30)
     os.kill(t.pid, signal.SIGWINCH)
     t.pump(1)
     check(t.screen()[1], f"{how}: resizing redraws everything once", len(t.images))
-    t.send("\x7fgo\r")
-    t.pump(2)
-    check(t.screen()[1], f"{how}: animation leaves no gaps or leftovers")
-    t.send("\x1b")
-    t.pump(0.5)
-    n = len(t.raw)
-    check(t.pump(1.5) == 0, f"{how}: Escape stops the turn")
-    t.send("\x03\x03")
+    t.send("q")
     status = t.wait()
     check(status == 0 and t.restored(), f"{how}: quitting restores the terminal", status)
     check(not t.errors, f"{how}: no protocol errors", t.errors[:3])
@@ -267,26 +250,6 @@ for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGSEGV, signal.SIGABRT):
     os.kill(t.pid, sig)
     status = t.wait()
     check(status is not None and t.restored(), f"{sig.name} restores the terminal", status)
-
-t = Terminal()
-t.ready()
-t.send("copy this line\r")
-t.pump(1)
-t.send("\x1b")
-t.pump(0.5)
-t.send("\x1b[<0;20;1M\x1b[<32;700;300M\x1b[<0;700;300m")
-t.pump(0.5)
-t.send("\x1b[<0;20;80M\x1b[<32;700;300M\x1b[<0;700;300m")
-t.pump(0.5)
-check(t.clip is not None and "copy this line" in t.clip, "dragging copies to the clipboard", t.clip)
-os.close(t.fd)  # the window closes
-end, gone = time.time() + 3, False
-while time.time() < end and not gone:
-    gone = os.waitpid(t.pid, os.WNOHANG)[0] != 0
-    time.sleep(0.05)
-check(gone, "closing the window ends it")
-if not gone:
-    os.kill(t.pid, signal.SIGKILL)
 
 t = Terminal(app=HELLO)
 t.ready()
@@ -322,30 +285,30 @@ for keyboard in (True, False):
 
 # A terminal that says it can read shared memory, and then can't: it says so, and the app
 # sends everything again another way.
-for app, name in ((AX, "gx-ui"), (GLOBE, "globe")):
+for app, name in ((HELLO, "hello"),):
     log = os.path.join(tempfile.mkdtemp(), "axtui.log")
-    t = Terminal(app=app, broken_shm=True, args=["--file", FEED] if app == GLOBE else [], env={"AXTUI_LOG": log, "AXTUI_SHM": "1"})
+    t = Terminal(app=app, broken_shm=True, env={"AXTUI_LOG": log, "AXTUI_SHM": "1"})
     t.ready()
     whole = t.screen()[1]
     check(whole and "d" in t.kinds and not t.errors, f"{name}: when shared memory fails, it draws another way", (len(t.images), t.kinds, t.errors[:2]))
-    t.send("q" if app == GLOBE else "\x03\x03")
+    t.send("q")
     t.wait()
     text = open(log).read() if os.path.exists(log) else ""
     check("shared memory yes" in text and "switching to direct transfer" in text and "frame 0" in text, f"{name}: AXTUI_LOG says what happened", text[-300:])
 # Like Rex 1.0.2: it says it can read shared memory, but shows nothing and says nothing.
 # So it isn't used unless asked for.
-for app, name in ((AX, "gx-ui"), (GLOBE, "globe")):
-    t = Terminal(app=app, broken_shm=True, args=["--file", FEED] if app == GLOBE else [])
+for app, name in ((HELLO, "hello"),):
+    t = Terminal(app=app, broken_shm=True)
     t.ready()
     check(t.kinds == {"d"} and t.screen()[1], f"{name}: by default, images are sent directly", t.kinds)
-    t.send("q" if app == GLOBE else "\x03\x03")
+    t.send("q")
     t.wait()
 
 t = Terminal(graphics=False)
 status = t.wait()
 check(status is not None and os.waitstatus_to_exitcode(status) == 1 and b"kitty graphics" in t.raw and b"?1049h" not in t.raw,
       "without graphics it explains why and leaves the screen alone", t.raw[-200:])
-r = subprocess.run([AX], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+r = subprocess.run([HELLO], stdin=subprocess.DEVNULL, capture_output=True, text=True)
 check(r.returncode == 1 and "needs a terminal" in r.stderr and not r.stdout, "without a terminal it says so")
 
 sys.exit(failures != 0)

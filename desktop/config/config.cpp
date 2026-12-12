@@ -104,7 +104,8 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
   };
 
   for (auto&& [key, value] : t)
-    if (key != "app" && key != "window" && key != "env") return fail("unknown section [" + std::string(key.str()) + "]; expected [app], [window] or [env]");
+    if (key != "app" && key != "window" && key != "env" && key != "macos")
+      return fail("unknown section [" + std::string(key.str()) + "]; expected [app], [window], [env] or [macos]");
 
   const auto app = t["app"];
   if (!app.is_table()) return fail("missing the [app] section");
@@ -172,6 +173,36 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
     w.background = win["background"].value_or(w.background);
     w.foreground = win["foreground"].value_or(w.foreground);
     if (!valid_hex(w.background) || !valid_hex(w.foreground)) return fail("window colours must look like \"1e1e24\"");
+  }
+
+  if (const auto mac = t["macos"]; mac) {
+    if (!mac.is_table()) return fail("[macos] must be a section");
+    for (auto&& [key, value] : *mac.as_table()) {
+      static const char* known[] = {"sign", "entitlements", "notarize", "minimum_system_version", "category"};
+      bool ok = false;
+      for (const char* k : known) ok = ok || key == k;
+      if (!ok) return fail("unknown key macos." + std::string(key.str()));
+    }
+    MacConfig& m = c.macos;
+    m.sign = mac["sign"].value_or(m.sign);
+    if (m.sign.empty()) m.sign = "-";
+    if (const auto ent = mac["entitlements"].value<std::string>()) {
+      m.entitlements = resolve(base, *ent);
+      std::error_code ec;
+      if (!fs::is_regular_file(m.entitlements, ec)) return fail("macos.entitlements: no file at " + m.entitlements.string());
+    }
+    if (const auto n = mac["notarize"]; n) {
+      if (const auto b = n.value<bool>(); b && n.is_boolean()) m.notarize = *b;
+      else if (const auto profile = n.value<std::string>(); profile && !profile->empty()) {
+        m.notarize = true;
+        m.notary_profile = *profile;
+      } else {
+        return fail("macos.notarize must be a keychain profile name, or true to use AXTUI_NOTARY_* environment variables");
+      }
+    }
+    if (m.notarize && m.sign == "-") return fail("macos.notarize needs macos.sign set to a Developer ID Application identity");
+    m.minimum_system_version = mac["minimum_system_version"].value_or(m.minimum_system_version);
+    m.category = mac["category"].value_or(std::string());
   }
 
   if (const auto env = t["env"]; env) {

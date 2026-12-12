@@ -6,9 +6,6 @@
 #include "axtui/png.hpp"
 #include "axtui/test.hpp"
 #include "axtui/text.hpp"
-#include "demo.hpp"
-#include "logo.hpp"
-#include "view.hpp"
 
 using namespace axtui;
 
@@ -468,29 +465,6 @@ static void ui_tests() {
   }
 }
 
-static void logo_tests() {
-  auto at = [](float x, float y) { return logo::at((x - 43) / 258, (y - 136) / 258); };  // in the original's pixels
-  struct { float x, y; } ink[] = {{245, 195}, {60, 290}, {160, 305}, {170, 264}, {190, 370}, {425, 335}, {460, 150}, {280, 345}};
-  float before = -1;
-  for (auto p : ink) {  // in the order they're written
-    CHECK(at(p.x, p.y).distance < 0);
-    CHECK(at(p.x, p.y).written > before);
-    before = at(p.x, p.y).written;
-  }
-  for (auto p : {std::pair{180.f, 235.f}, {120.f, 285.f}, {290.f, 190.f}, {420.f, 260.f}, {100.f, 160.f}, {340.f, 330.f}})
-    CHECK(at(p.first, p.second).distance > 0);
-  CHECK(at(360, 250).written < at(400, 310).written);  // the crossing appears with the X's first stroke
-  // It fills its box, and stays inside it.
-  Canvas c(200, 120);
-  c.clear(rgb(0));
-  logo::draw(c, 10, 10, 100, rgb(0xffffff));
-  int x0 = 999, x1 = -1, y0 = 999, y1 = -1;
-  for (int y = 0; y < 120; ++y)
-    for (int x = 0; x < 200; ++x)
-      if (c.row(y)[x * 4] > 40) x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
-  CHECK(std::abs(x0 - 10) <= 1 && std::abs(x1 - 177) <= 1 && std::abs(y0 - 10) <= 1 && std::abs(y1 - 109) <= 1);
-}
-
 static void input_tests() {
   const std::string all =
       "a€\x1b[A\x1b[1;5C\x1bOH\x1b[<0;12;34M\x1b[<64;1;2M\x1b[200~x\x1b[31m\ry\x1b[201~\x1b[99;5u\x1b[13;2u\x1b"
@@ -565,150 +539,6 @@ static void editor_tests() {
   CHECK(e.lines(9, &at).size() == 3 && at.line == 2 && at.col == 1);
 }
 
-// Plays the interface with a clock of its own.
-struct Player {
-  DemoAgent agent;
-  View view;
-  Canvas c;
-  double now = 0;
-  Player() : view(agent, {"~", "", "demo", true, std::nullopt}) {
-    TermSize s{90, 30, 8, 16};
-    view.resize(s, std::nullopt);
-    c.resize(s.width(), s.height());
-    play(3);
-  }
-  void play(double s) { for (double end = now + s; now < end;) view.frame(c, now += 1 / 60.0); }
-  void type(const std::string& s) {
-    for (size_t i = 0; i < s.size();) view.event(chr(std::string(next_cluster(s, i).bytes)), now);
-  }
-  void press(Key k) { view.event(key(k), now); }
-  void say(const std::string& s) { type(s); press(Key::Enter); }
-  bool until_approval() {
-    for (int i = 0; i < 2000 && !view.approving(); ++i) play(1 / 60.0);
-    return view.approving();
-  }
-  bool until_done() {
-    for (int i = 0; i < 4000 && view.running(); ++i) play(1 / 60.0);
-    return !view.running();
-  }
-  bool shows(const std::string& s) { return view.transcript().find(s) != std::string::npos; }
-};
-
-static void view_tests() {
-  {
-    Player p;
-    CHECK(p.view.frame(p.c, p.now + 1) < 0);  // nothing to draw while idle
-    p.say("hello");
-    CHECK(p.until_approval());
-    CHECK(p.shows("read src/acp_client.cpp, src/acp.hpp"));
-    p.say("y");  // typed before anyone could have read the question
-    CHECK(p.view.approving() && p.view.input().empty());
-    p.play(1);
-    CHECK(p.view.frame(p.c, p.now + 1) < 0);  // or while waiting for an answer
-    p.press(Key::Enter);
-    p.say("  ");
-    CHECK(p.view.approving());
-    Event paste;
-    paste.type = Event::Type::Paste;
-    paste.text = "y\r";
-    for (int i = 0; i < 5; ++i) p.press(Key::Backspace);
-    p.view.event(paste, p.now);
-    CHECK(p.view.approving());  // pasting doesn't press Enter
-    p.press(Key::Backspace);
-    p.press(Key::Enter);
-    CHECK(!p.view.approving());
-    CHECK(p.until_done());
-    CHECK(p.shows("no file was changed"));
-    CHECK(p.view.frame(p.c, p.now + 5) < 0);
-  }
-  {
-    Player p;  // a draft isn't an answer, isn't sent, and comes back
-    p.say("hello");
-    p.play(1);
-    p.type("yes, and then");
-    CHECK(p.until_approval());
-    CHECK(p.view.input().empty());
-    p.play(1);
-    p.say("use a switch instead");
-    CHECK(p.view.input() == "yes, and then");
-    CHECK(p.until_done());
-    CHECK(p.shows("› use a switch instead") || p.shows("use a switch instead"));
-    CHECK(p.shows("I won't make that edit"));
-    CHECK(!p.shows("yes, and then"));
-  }
-  {
-    Player p;  // a follow-up waits its turn, or comes back after a stop
-    p.say("first");
-    p.play(1);
-    p.say("second");
-    CHECK(!p.shows("second"));
-    p.press(Key::Escape);
-    CHECK(!p.view.running() && p.view.input() == "second\n" && p.shows("stopped"));
-  }
-  {
-    Player p;
-    p.say("hello");
-    CHECK(p.until_approval());
-    p.press(Key::Escape);  // always works straight away
-    CHECK(!p.view.approving() && !p.view.running());
-  }
-  {
-    Player p;  // commands
-    p.say("/mode x");
-    CHECK(p.shows("Grok has no modes to choose from"));
-    p.type("/mod");
-    p.press(Key::Enter);
-    CHECK(p.view.input() == "/model ");
-    p.press(Key::Down);
-    p.press(Key::Enter);
-    CHECK(p.agent.model() == "grok-4.7-build-fast" && p.view.input().empty());
-    p.say("/nope");
-    CHECK(p.shows("there's no command called /nope") && !p.view.running());
-    p.view.event(chr("c", true), p.now);
-    CHECK(!p.view.finished());
-    p.view.event(chr("c", true), p.now);
-    CHECK(p.view.finished());
-  }
-  {
-    Player p;  // the menu closes, but the text stays
-    p.type("/usr/bin/env is missing");
-    p.press(Key::Escape);
-    CHECK(p.view.input() == "/usr/bin/env is missing");
-    p.press(Key::Enter);
-    CHECK(p.view.running());
-  }
-  {
-    Player p;  // what is approved is shown in full, with nothing hidden
-    const std::string command = "echo " + std::string(300, 'x') + " ‮; rm end";
-    p.view.tool_start({"t", "run", command, {}});
-    p.view.approve("t", "");
-    CHECK(p.shows("<U+202E>; rm end"));
-    p.play(1);
-    p.say("a");  // not offered, so it isn't an approval
-    CHECK(!p.view.approving() && p.agent.model() == "grok-4.7");
-  }
-  {
-    Player p;  // drag to copy
-    p.say("copy me");
-    p.play(0.2);
-    Event m;
-    m.type = Event::Type::Mouse;
-    m.mouse = Event::Mouse::Press;
-    m.x = 0;
-    bool found = false;
-    for (int y = 20; y < 120 && !found; y += 4) {
-      m.mouse = Event::Mouse::Press, m.x = 30, m.y = static_cast<float>(y);
-      p.view.event(m, p.now);
-      m.mouse = Event::Mouse::Drag, m.x = 600;
-      p.view.event(m, p.now);
-      m.mouse = Event::Mouse::Release;
-      p.view.event(m, p.now);
-      found = p.view.copied().find("copy me") != std::string::npos;
-    }
-    CHECK(found);
-  }
-}
-
 static void text_area_tests() {
   std::string s;
   int sent = 0;
@@ -764,10 +594,8 @@ int main() {
   node_tests();
   held_key_tests();
   ui_tests();
-  logo_tests();
   input_tests();
   editor_tests();
-  view_tests();
   std::printf(failures ? "%d failed\n" : "all passed\n", failures);
   return failures != 0;
 }
