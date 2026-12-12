@@ -1,0 +1,5 @@
+build*/
+shots/
+*.log
+third_party/
+.DS_Store

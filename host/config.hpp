@@ -1,0 +1,75 @@
+// axtui.toml: how a TUI program becomes a desktop app. Read by both axtui-host and the axtui CLI.
+//
+//   [app]
+//   name = "Gallery"                 # required: the app's name, shown in the Dock and title bar
+//   id = "dev.axtui.gallery"         # required: reverse-DNS identifier
+//   version = "1.0.0"
+//   exec = "build/gallery"           # the program to bundle, relative to this file
+//   args = ["--fast"]
+//   # command = ["python3", "-m", "myapp"]   # instead of exec: run an installed command, not bundled
+//   include = ["assets"]             # more files or folders bundled next to the program
+//   icon = "icon.png"                # .png (1024x1024 is best) or .icns
+//   cwd = "home"                     # home, app (the bundled program's folder), or a path
+//   shell_env = false                # take PATH and the rest from the login shell
+//
+//   [window]
+//   title = "Gallery"                # default: name; the program can change it unless lock_title
+//   size = "100x32"                  # starting size in cells
+//   font = "fonts/Mono.ttf"          # default: the platform's monospace font
+//   font_size = 13
+//   padding = 4
+//   background = "16161a"
+//   foreground = "e6e6e6"
+//
+//   [env]
+//   MY_APP_MODE = "desktop"
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace axhost {
+
+namespace fs = std::filesystem;
+
+struct WindowConfig {
+  std::string title;  // empty: the app's name
+  bool lock_title = false;
+  uint16_t cols = 100, rows = 32;
+  fs::path font;      // empty: the platform default
+  float font_size = 13;
+  float padding = 4;
+  std::string background = "16161a", foreground = "e6e6e6";
+};
+
+struct AppConfig {
+  fs::path file;  // where it was read from; relative paths below are resolved against its folder
+  std::string name, id, version = "0.1.0";
+  fs::path exec;                     // absolute once loaded; empty when command is used
+  std::vector<std::string> command;  // an installed command, run as is
+  std::vector<std::string> args;
+  std::vector<fs::path> include;     // absolute once loaded
+  fs::path icon;                     // absolute once loaded, or empty
+  std::string cwd = "home";          // "home", "app" or a path
+  bool shell_env = false;
+  std::map<std::string, std::string> env;
+  WindowConfig window;
+
+  // The program and its arguments, ready to start.
+  std::vector<std::string> argv() const;
+};
+
+// Reads and checks a config. Returns nothing and explains why in error.
+std::optional<AppConfig> load_config(const fs::path& file, std::string& error);
+
+// Writes a config as TOML, with paths relative to `relative_to` where they're inside it.
+std::string to_toml(const AppConfig& config, const fs::path& relative_to);
+
+// A filesystem-safe form of the app's name, such as "AXTUI-Gallery".
+std::string safe_name(const std::string& name);
+
+}  // namespace axhost

@@ -1,0 +1,4 @@
+time,latitude,longitude,depth,mag,id,place,type,status
+2025-12-01T12:00:00.000Z,35.5,139.5,10,5.1,test1,Made up for tests: near Tokyo,earthquake,reviewed
+2025-12-01T11:30:00.000Z,-33.4,-70.6,40,4.2,test2,Made up for tests: near Santiago,earthquake,automatic
+2025-12-01T10:00:00.000Z,61.2,-149.9,25,2.8,test3,Made up for tests: near Anchorage,earthquake,reviewed
