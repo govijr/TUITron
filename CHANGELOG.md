@@ -6,6 +6,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Drawing mode ([docs/drawing-mode.md](docs/drawing-mode.md)): inside AXTUI Desktop, programs draw their pixels into
+  memory shared with the window and get input as JSON events over a socket, with no escape codes in between. Apps made
+  with the library use it by themselves and still use the kitty graphics protocol in terminals; any language can use
+  it from the documented protocol. The globe example uses about 2.7× less CPU this way (macOS and Linux; not Windows yet).
 - AXTUI Desktop feels like a native app:
   - Text selection with the mouse (cells, words, lines, rectangles, scrolling while dragging), Copy and Select All.
   - A macOS menu bar: app, Edit, View and Window menus with the standard shortcuts.
