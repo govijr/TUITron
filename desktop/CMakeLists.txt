@@ -13,6 +13,10 @@ else()
   enable_language(C)
 endif()
 
+if(WIN32)
+  add_compile_definitions(NOMINMAX)  # windows.h's min and max macros break std::min and std::max
+endif()
+
 find_package(SDL3 REQUIRED CONFIG)
 find_package(SDL3_ttf REQUIRED CONFIG)
 

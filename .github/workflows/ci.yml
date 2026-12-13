@@ -33,36 +33,46 @@ jobs:
           path: build/bin/axtui*
 
   # AXTUI Desktop only: the library draws text with Core Text, so it's macOS only for now.
-  # SDL3 isn't packaged by Ubuntu or Windows yet; vcpkg builds it, and its results are cached.
+  # Ubuntu doesn't package SDL3 yet, so it's built from its release tags against the system's
+  # X11, Wayland, FreeType and HarfBuzz, and cached.
   linux:
     runs-on: ubuntu-24.04
     env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
+      SDL_TAG: release-3.4.22
+      SDL_TTF_TAG: release-3.2.2
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
           sudo apt-get update
-          # curl for the updater; the rest is what SDL3 needs to open windows under X11 and Wayland.
-          sudo apt-get install -y ninja-build pkg-config autoconf automake libtool libcurl4-openssl-dev \
+          # curl for the updater; FreeType and HarfBuzz for SDL3_ttf; the rest is what SDL3 needs to
+          # open windows under X11 and Wayland.
+          sudo apt-get install -y ninja-build pkg-config libcurl4-openssl-dev libfreetype-dev libharfbuzz-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgles2-mesa-dev \
             libdbus-1-dev libibus-1.0-dev libudev-dev
       - uses: mlugg/setup-zig@v2
         with:
           version: ${{ env.ZIG_VERSION }}
-      - name: Set up vcpkg
-        run: |
-          git clone --depth 1 https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
-          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
-          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
       - uses: actions/cache@v4
+        id: sdl
         with:
-          path: .vcpkg-cache
-          key: vcpkg-linux-${{ hashFiles('vcpkg.json') }}
-          restore-keys: vcpkg-linux-
+          path: ~/sdl
+          key: sdl-${{ env.SDL_TAG }}-ttf-${{ env.SDL_TTF_TAG }}-ubuntu-24.04
+      - name: Build SDL3 and SDL3_ttf
+        if: steps.sdl.outputs.cache-hit != 'true'
+        run: |
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch "$SDL_TAG" https://github.com/libsdl-org/SDL.git
+          cmake -S SDL -B SDL/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" \
+            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build SDL/build && cmake --install SDL/build
+          git clone --depth 1 --branch "$SDL_TTF_TAG" https://github.com/libsdl-org/SDL_ttf.git
+          cmake -S SDL_ttf -B SDL_ttf/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" \
+            -DCMAKE_PREFIX_PATH="$HOME/sdl" -DSDLTTF_VENDORED=OFF -DSDLTTF_SAMPLES=OFF -DSDLTTF_PLUTOSVG=OFF
+          cmake --build SDL_ttf/build && cmake --install SDL_ttf/build
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/sdl"
       - name: Build
         run: cmake --build build
       - name: Test

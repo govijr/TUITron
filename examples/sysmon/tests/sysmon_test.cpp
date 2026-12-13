@@ -8,6 +8,8 @@
 #include <thread>
 #include <vector>
 
+#include <sys/sysctl.h>
+
 #include "axtui/test.hpp"
 #include "chip.hpp"
 #include "dashboard.hpp"
@@ -133,6 +135,12 @@ static void formatting() {
   CHECK(uptime_text(12 * 60) == "12m");
 }
 
+static bool virtual_machine() {
+  int vm = 0;
+  size_t len = sizeof vm;
+  return sysctlbyname("kern.hv_vmm_present", &vm, &len, nullptr, 0) == 0 && vm == 1;
+}
+
 static void real_readings() {
   const Snapshot s = sample(true);
   CHECK(!s.cores.empty());
@@ -142,7 +150,10 @@ static void real_readings() {
   CHECK(!s.interfaces.empty());
   bool counted = false;
   for (const Process& p : s.processes) counted = counted || (p.counters && p.cycles > 0);
-  CHECK(counted);  // the CPU's cycle counter is readable without root
+  // The CPU's cycle counter is readable without root, except in a virtual machine (such as
+  // CI runners), where it reads as zero.
+  if (!virtual_machine()) CHECK(counted);
+  else if (!counted) std::printf("sysmon tests: in a virtual machine, so no cycle counts to check\n");
 
   Monitor m;
   m.update(s);
