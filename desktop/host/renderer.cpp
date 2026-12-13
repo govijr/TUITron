@@ -253,7 +253,7 @@ void Renderer::draw_images(GhosttyTerminal term, const Layout& layout, GhosttyIm
   }
 }
 
-int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused) {
+int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused, const std::string& composing) {
   // Advance kitty animations before reading the frame.
   int64_t next_frame = -1;
   GhosttyKittyGraphics graphics = nullptr;
@@ -271,7 +271,7 @@ int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused)
   ghostty_render_state_get(state_, GHOSTTY_RENDER_STATE_DATA_CURSOR, &cursor);
   const bool show_cursor = cursor.visible && cursor.viewport_has_value;
   const GhosttyColorRgb cursor_color = colors.cursor_has_value ? colors.cursor : colors.foreground;
-  const bool block_cursor = show_cursor && focused && cursor.visual_style == GHOSTTY_CURSOR_STYLE_BLOCK;
+  const bool block_cursor = show_cursor && focused && cursor.visual_style == GHOSTTY_CURSOR_STYLE_BLOCK && composing.empty();
 
   for (auto& [id, img] : images_) img.seen = false;
   collect_images(term);
@@ -304,6 +304,9 @@ int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused)
         ++y;
         continue;
       }
+      // The part of this row that's selected, if any: drawn with its colors reversed.
+      GhosttyRenderStateRowSelection sel = GHOSTTY_INIT_SIZED(GhosttyRenderStateRowSelection);
+      const bool row_selected = ghostty_render_state_row_get(rows_, GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &sel) == GHOSTTY_SUCCESS;
       int x = 0;
       while (ghostty_render_state_row_cells_next(cells_)) {
         const float px = static_cast<float>(layout.left) + x * cw, py = static_cast<float>(layout.top) + y * ch;
@@ -316,6 +319,7 @@ int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused)
         if (!own_bg) bg = bg0;
         if (ghostty_render_state_row_cells_get(cells_, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_FG_COLOR, &fg) != GHOSTTY_SUCCESS) fg = colors.foreground;
         if (style.flags & GHOSTTY_STYLE_FLAG_INVERSE) std::swap(bg, fg);
+        if (row_selected && x >= sel.start_x && x <= sel.end_x) std::swap(bg, fg);
         if (!same(bg, bg0)) fill(sdl_, bg, px, py, cw, ch);
 
         const bool at_cursor = show_cursor && cursor.viewport_x == x && cursor.viewport_y == y;
@@ -383,6 +387,31 @@ int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused)
     } else {
       fill(sdl_, cursor_color, px, py + ch - std::max(2.0f, t * 2), cw, std::max(2.0f, t * 2));
     }
+  }
+
+  // Text an input method is composing, at the cursor, underlined, over everything but images above the text.
+  cursor_rect_ = {};
+  if (cursor.viewport_has_value) {
+    cursor_rect_.visible = true;
+    cursor_rect_.x = static_cast<float>(layout.left) + cursor.viewport_x * cw;
+    cursor_rect_.y = static_cast<float>(layout.top) + cursor.viewport_y * ch;
+    cursor_rect_.w = cw;
+    cursor_rect_.h = ch;
+  }
+  if (!composing.empty() && cursor_rect_.visible) {
+    const Glyph& g = glyph(composing, 0);
+    const float w = std::max(cw, g.w);
+    fill(sdl_, colors.background, cursor_rect_.x, cursor_rect_.y, w, ch);
+    if (g.tex) {
+      if (g.color) SDL_SetTextureColorMod(g.tex, 255, 255, 255);
+      else SDL_SetTextureColorMod(g.tex, colors.foreground.r, colors.foreground.g, colors.foreground.b);
+      SDL_SetTextureAlphaMod(g.tex, 255);
+      const SDL_FRect dst{cursor_rect_.x, cursor_rect_.y + std::floor((ch - g.h) / 2), g.w, g.h};
+      SDL_RenderTexture(sdl_, g.tex, nullptr, &dst);
+    }
+    const float base = cursor_rect_.y + std::floor((ch - static_cast<float>(TTF_GetFontHeight(fonts_[0]))) / 2) + static_cast<float>(ascent_);
+    fill(sdl_, colors.foreground, cursor_rect_.x, base + line, w, line);
+    cursor_rect_.w = w;
   }
 
   draw_images(term, layout, GHOSTTY_IMAGE_LAYER_ABOVE_TEXT);

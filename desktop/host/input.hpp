@@ -34,6 +34,8 @@ class Input {
 
   // Whether a key press will be followed by an SDL_EVENT_TEXT_INPUT carrying its text.
   static bool types_text(const SDL_KeyboardEvent& e);
+  // Shift, Ctrl, Alt, Cmd and Caps Lock on their own.
+  static bool is_modifier(const SDL_KeyboardEvent& e);
 
  private:
   std::string encode_mouse(GhosttyTerminal term, const Layout& layout, float x, float y, GhosttyMouseAction action, int button, SDL_Keymod mods);

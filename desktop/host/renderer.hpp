@@ -42,8 +42,16 @@ class Renderer {
   uint32_t cell_w() const { return cell_w_; }
   uint32_t cell_h() const { return cell_h_; }
 
-  // Draws one frame. Returns milliseconds until the next frame an animation needs, or -1.
-  int64_t draw(GhosttyTerminal term, const Layout& layout, bool focused);
+  // Draws one frame. `composing` is text an input method is still composing, drawn underlined at the
+  // cursor. Returns milliseconds until the next frame an animation needs, or -1.
+  int64_t draw(GhosttyTerminal term, const Layout& layout, bool focused, const std::string& composing = {});
+
+  // Where the cursor was drawn in the last frame, in pixels of the drawable area.
+  struct CursorRect {
+    bool visible = false;
+    float x = 0, y = 0, w = 0, h = 0;
+  };
+  const CursorRect& cursor_rect() const { return cursor_rect_; }
 
  private:
   struct Glyph {
@@ -85,6 +93,7 @@ class Renderer {
   GhosttyRenderStateRowCells cells_ = nullptr;
   GhosttyRenderStateImageIterator image_iter_ = nullptr;
   uint64_t start_ms_ = 0;
+  CursorRect cursor_rect_;
 };
 
 }  // namespace axhost

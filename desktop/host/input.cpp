@@ -135,6 +135,17 @@ Input::~Input() {
   ghostty_key_encoder_free(keys_);
 }
 
+bool Input::is_modifier(const SDL_KeyboardEvent& e) {
+  switch (e.scancode) {
+    case SDL_SCANCODE_LSHIFT: case SDL_SCANCODE_RSHIFT: case SDL_SCANCODE_LCTRL: case SDL_SCANCODE_RCTRL:
+    case SDL_SCANCODE_LALT: case SDL_SCANCODE_RALT: case SDL_SCANCODE_LGUI: case SDL_SCANCODE_RGUI:
+    case SDL_SCANCODE_CAPSLOCK: case SDL_SCANCODE_MODE:
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool Input::types_text(const SDL_KeyboardEvent& e) {
   if (!e.down) return false;
   const bool ctrl = e.mod & SDL_KMOD_CTRL, alt = e.mod & SDL_KMOD_ALT;

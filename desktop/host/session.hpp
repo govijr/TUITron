@@ -33,6 +33,11 @@ class Session {
     // The rest are called on the main thread, from pump().
     std::function<void()> title_changed;
     std::function<void()> bell;
+    // OSC 9 and OSC 777: a desktop notification. The title may be empty.
+    std::function<void(const std::string& title, const std::string& body)> notify;
+    // OSC 52 and friends: the program writes text to the system clipboard. Return false to deny.
+    // Programs can never read the clipboard.
+    std::function<bool(const std::string& text)> copy;
   };
 
   Session(Grid grid, Rgb background, Rgb foreground, Hooks hooks);
@@ -73,6 +78,8 @@ class Session {
   static void on_title(GhosttyTerminal, void* self);
   static void on_bell(GhosttyTerminal, void* self);
   static void on_hold(GhosttyTerminal, void* self, bool held);
+  static void on_notification(GhosttyTerminal, void* self, const GhosttyTerminalDesktopNotification* n);
+  static void on_clipboard_write(GhosttyTerminal, void* self, const GhosttyClipboardWrite* write);
 
   Grid grid_;
   Hooks hooks_;

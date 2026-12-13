@@ -21,6 +21,9 @@ Session::Session(Grid grid, Rgb background, Rgb foreground, Hooks hooks) : grid_
   ghostty_terminal_set(term_, GHOSTTY_TERMINAL_OPT_TITLE_CHANGED, reinterpret_cast<const void*>(&on_title));
   ghostty_terminal_set(term_, GHOSTTY_TERMINAL_OPT_BELL, reinterpret_cast<const void*>(&on_bell));
   ghostty_terminal_set(term_, GHOSTTY_TERMINAL_OPT_RENDER_HOLD, reinterpret_cast<const void*>(&on_hold));
+  ghostty_terminal_set(term_, GHOSTTY_TERMINAL_OPT_DESKTOP_NOTIFICATION, reinterpret_cast<const void*>(&on_notification));
+  ghostty_terminal_set(term_, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, reinterpret_cast<const void*>(&on_clipboard_write));
+  // Reads (OSC 52 "?") have no callback, so they're always refused.
   // libghostty-vt keeps 10 MB of kitty images by default; one frame of a full-screen Retina
   // window drawn by AXTUI is more than that, so older tiles would vanish. Ghostty's own app uses 320 MB.
   const uint64_t image_limit = 320ull * 1000 * 1000;
@@ -132,6 +135,31 @@ void Session::on_title(GhosttyTerminal, void* self) {
 void Session::on_bell(GhosttyTerminal, void* self) {
   auto s = static_cast<Session*>(self);
   if (s->hooks_.bell) s->hooks_.bell();
+}
+
+void Session::on_notification(GhosttyTerminal, void* self, const GhosttyTerminalDesktopNotification* n) {
+  auto s = static_cast<Session*>(self);
+  if (!s->hooks_.notify || !n) return;
+  auto str = [](GhosttyString g) { return g.ptr ? std::string(reinterpret_cast<const char*>(g.ptr), g.len) : std::string(); };
+  s->hooks_.notify(str(n->title), str(n->body));
+}
+
+void Session::on_clipboard_write(GhosttyTerminal, void* self, const GhosttyClipboardWrite* write) {
+  auto s = static_cast<Session*>(self);
+  GhosttyClipboardWriteReply reply = GHOSTTY_INIT_SIZED(GhosttyClipboardWriteReply);
+  reply.result = GHOSTTY_CLIPBOARD_WRITE_RESULT_UNSUPPORTED;
+  // Only the system clipboard, and only text. Clearing it isn't allowed either.
+  const GhosttyClipboardContent* text = nullptr;
+  if (write->location == GHOSTTY_CLIPBOARD_LOCATION_STANDARD)
+    for (size_t i = 0; i < write->contents_len; ++i) {
+      const std::string mime(reinterpret_cast<const char*>(write->contents[i].mime.ptr), write->contents[i].mime.len);
+      if (mime == "text/plain" || mime.rfind("text/plain;", 0) == 0) text = &write->contents[i];
+    }
+  if (text && s->hooks_.copy) {
+    const std::string data(reinterpret_cast<const char*>(text->data.ptr), text->data.len);
+    reply.result = s->hooks_.copy(data) ? GHOSTTY_CLIPBOARD_WRITE_RESULT_SUCCESS : GHOSTTY_CLIPBOARD_WRITE_RESULT_DENIED;
+  }
+  write->reply(write, &reply);
 }
 
 void Session::on_hold(GhosttyTerminal, void* self, bool held) {

@@ -19,11 +19,19 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
+
+#if !defined(_WIN32)
+#include <csignal>
+#include <unistd.h>
+#endif
 
 #include "config.hpp"
 #include "input.hpp"
+#include "native.hpp"
 #include "renderer.hpp"
+#include "selection.hpp"
 #include "session.hpp"
 #include "shell_env.hpp"
 
@@ -229,6 +237,36 @@ SpawnOptions spawn_options(const Options& o) {
   return s;
 }
 
+#if !defined(_WIN32)
+// SIGTERM, SIGHUP and SIGINT quit like the window's close button. SDL's own handler doesn't wake
+// SDL_WaitEvent on macOS, so the signal writes to a pipe, and a thread turns that into SDL_EVENT_QUIT.
+int g_signal_pipe[2] = {-1, -1};
+
+void on_quit_signal(int) {
+  const char c = 1;
+  [[maybe_unused]] ssize_t n = write(g_signal_pipe[1], &c, 1);
+}
+
+void watch_quit_signals() {
+  if (pipe(g_signal_pipe) != 0) return;
+  std::thread([] {
+    char c;
+    while (read(g_signal_pipe[0], &c, 1) == 1) {
+      SDL_Event e{};
+      e.type = SDL_EVENT_QUIT;
+      SDL_PushEvent(&e);
+    }
+  }).detach();
+  struct sigaction sa {};
+  sa.sa_handler = on_quit_signal;
+  sigemptyset(&sa.sa_mask);
+  sa.sa_flags = SA_RESTART;
+  for (int sig : {SIGTERM, SIGHUP, SIGINT}) sigaction(sig, &sa, nullptr);
+}
+#else
+void watch_quit_signals() {}
+#endif
+
 class App {
  public:
   explicit App(Options o) : o_(std::move(o)) {}
@@ -236,7 +274,11 @@ class App {
   int run() {
     SDL_SetAppMetadata(o_.title.c_str(), o_.version.c_str(), o_.id.c_str());
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+    // The window draws what an input method is composing; the OS still shows its list of candidates.
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail_with(std::string("SDL_Init: ") + SDL_GetError());
+    watch_quit_signals();
     if (!TTF_Init()) return fail_with(std::string("TTF_Init: ") + SDL_GetError());
 
     window_ = SDL_CreateWindow(o_.title.c_str(), 800, 600, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
@@ -268,14 +310,27 @@ class App {
       SDL_PushEvent(&e);
     };
     hooks.title_changed = [this] { title_changed_ = true; };
+    // The bell bounces the Dock icon (or flashes the taskbar) while the window is in the background.
+    hooks.bell = [this] {
+      if (!focused_) SDL_FlashWindow(window_, SDL_FLASH_BRIEFLY);
+    };
+    hooks.notify = [](const std::string& title, const std::string& body) { notify(title, body); };
+    hooks.copy = [](const std::string& text) { return SDL_SetClipboardText(text.c_str()); };
     session_ = std::make_unique<Session>(layout_.grid, o_.background, o_.foreground, hooks);
     if (std::string error; !session_->start(spawn_options(o_), error)) return fail_with(error);
+
+    command_event_ = SDL_RegisterEvents(1);
+    MenuHooks menu;
+    menu.event = command_event_;
+    menu.enabled = [this](Command c) { return enabled(c); };
+    install_menu(o_.title, std::move(menu));
 
     SDL_ShowWindow(window_);
     SDL_StartTextInput(window_);
     loop();
 
     const int code = session_->exit_code();
+    selection_.release_terminal(session_->terminal());
     session_.reset();
     renderer_.reset();
     SDL_DestroyRenderer(sdl_);
@@ -350,41 +405,89 @@ class App {
 #endif
   }
 
-  // Shortcuts the window handles itself. Cmd on macOS, Ctrl+Shift elsewhere.
+  bool enabled(Command c) const {
+    switch (c) {
+      case Command::Copy:
+        return Selection::active(session_->terminal());
+      case Command::Paste:
+        return SDL_HasClipboardText();
+      default:
+        return true;
+    }
+  }
+
+  void perform(Command c) {
+    GhosttyTerminal term = session_->terminal();
+    switch (c) {
+      case Command::Quit:
+      case Command::CloseWindow:
+        quit_ = true;
+        break;
+      case Command::Copy:
+        if (const std::string text = Selection::text(term); !text.empty()) SDL_SetClipboardText(text.c_str());
+        break;
+      case Command::Paste:
+        if (char* text = SDL_GetClipboardText()) {
+          if (selection_.clear(term)) dirty_ = true;
+          scroll_to_bottom();
+          send(input_.paste(term, text));
+          SDL_free(text);
+        }
+        break;
+      case Command::SelectAll:
+        if (selection_.select_all(term)) dirty_ = true;
+        break;
+      case Command::ZoomIn:
+        zoom(renderer_->points() + 1);
+        break;
+      case Command::ZoomOut:
+        zoom(renderer_->points() - 1);
+        break;
+      case Command::ZoomReset:
+        zoom(default_points_);
+        break;
+      case Command::ToggleFullscreen:
+        SDL_SetWindowFullscreen(window_, !(SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN));
+        break;
+      case Command::Minimize:
+        SDL_MinimizeWindow(window_);
+        break;
+    }
+  }
+
+  // Shortcuts the window handles itself: Cmd on macOS, Ctrl+Shift elsewhere. On macOS the menu
+  // bar runs them, so the key events SDL also reports for them are only swallowed here.
   bool shortcut(const SDL_KeyboardEvent& e) {
 #if defined(__APPLE__)
     const bool primary = (e.mod & SDL_KMOD_GUI) && !(e.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT));
+    const bool from_menu = true;
 #else
     const bool primary = (e.mod & SDL_KMOD_CTRL) && (e.mod & SDL_KMOD_SHIFT) && !(e.mod & SDL_KMOD_ALT);
+    const bool from_menu = false;
 #endif
     if (!primary || !e.down) return false;
+    std::optional<Command> c;
     switch (e.key) {
-      case SDLK_Q:
-      case SDLK_W:
-        quit_ = true;
+      case SDLK_Q: c = Command::Quit; break;
+      case SDLK_W: c = Command::CloseWindow; break;
+      case SDLK_C: c = Command::Copy; break;
+      case SDLK_V: c = Command::Paste; break;
+      case SDLK_A: c = Command::SelectAll; break;
+      case SDLK_M: c = Command::Minimize; break;
+      case SDLK_EQUALS: c = Command::ZoomIn; break;
+      case SDLK_MINUS: c = Command::ZoomOut; break;
+      case SDLK_0: c = Command::ZoomReset; break;
+      case SDLK_PLUS:  // Cmd-Shift-= isn't a menu shortcut, so it's handled here everywhere
+        perform(Command::ZoomIn);
         return true;
-      case SDLK_V:
-        if (char* text = SDL_GetClipboardText()) {
-          scroll_to_bottom();
-          send(input_.paste(session_->terminal(), text));
-          SDL_free(text);
-        }
-        return true;
-      case SDLK_C:
-        return true;  // copying needs selection, which isn't there yet
-      case SDLK_EQUALS:
-      case SDLK_PLUS:
-        zoom(renderer_->points() + 1);
-        return true;
-      case SDLK_MINUS:
-        zoom(renderer_->points() - 1);
-        return true;
-      case SDLK_0:
-        zoom(default_points_);
-        return true;
+      case SDLK_H:
+        return from_menu;  // Hide, on macOS
       default:
         return false;
     }
+    if (e.key == SDLK_EQUALS && (e.mod & SDL_KMOD_SHIFT)) c = Command::ZoomIn;  // Cmd-+ on layouts where + is Shift-=
+    if (!from_menu || (e.key == SDLK_EQUALS && (e.mod & SDL_KMOD_SHIFT))) perform(*c);
+    return true;
   }
 
   void flush_pending() {
@@ -419,6 +522,8 @@ class App {
       case SDL_EVENT_KEY_DOWN:
         flush_pending();
         if (shortcut(e.key)) break;
+        if (!composing_.empty()) break;  // the input method has this key
+        if (!Input::is_modifier(e.key) && selection_.clear(term)) dirty_ = true;
         scroll_to_bottom();
         // Keys that type text wait for SDL_EVENT_TEXT_INPUT, which follows with the text (after
         // keyboard layout, dead keys and IME), so both go out as one event.
@@ -427,9 +532,38 @@ class App {
         break;
       case SDL_EVENT_KEY_UP:
         flush_pending();
+        if (!composing_.empty()) break;
         send(input_.key(term, e.key, ""));
         break;
+      case SDL_EVENT_TEXT_EDITING:
+        // An input method is composing text (Japanese, Chinese, Korean, accents held down...). The key
+        // that started it isn't sent; the finished text comes as SDL_EVENT_TEXT_INPUT.
+        pending_.reset();
+        composing_ = e.edit.text ? e.edit.text : "";
+        dirty_ = true;
+        break;
+      case SDL_EVENT_DROP_BEGIN:
+        dropped_.clear();
+        break;
+      case SDL_EVENT_DROP_FILE:
+        if (e.drop.data) dropped_ += (dropped_.empty() ? "" : " ") + quote_path(e.drop.data);
+        break;
+      case SDL_EVENT_DROP_TEXT:
+        if (e.drop.data) dropped_ += e.drop.data;
+        break;
+      case SDL_EVENT_DROP_COMPLETE:
+        // Dropped files are typed as their paths, quoted for a shell, as terminals do.
+        if (!dropped_.empty()) {
+          scroll_to_bottom();
+          send(input_.paste(term, dropped_ + " "));
+          dropped_.clear();
+        }
+        break;
       case SDL_EVENT_TEXT_INPUT:
+        if (!composing_.empty()) {
+          composing_.clear();
+          dirty_ = true;
+        }
         if (pending_) {
           send(input_.key(term, *pending_, e.text.text));
           pending_.reset();
@@ -442,10 +576,29 @@ class App {
       {
         float x, y;
         click_position(e.button, x, y);
-        send(input_.mouse_button(term, layout_, to_pixels(x), to_pixels(y), e.button.button, e.button.down, SDL_GetModState()));
+        const float px = to_pixels(x), py = to_pixels(y);
+        // The left button selects text, unless the program reads the mouse; Shift selects anyway.
+        const bool left = e.button.button == SDL_BUTTON_LEFT;
+        if (left && e.button.down && (!app_reads_mouse(term) || (SDL_GetModState() & SDL_KMOD_SHIFT))) {
+          selecting_ = true;
+          if (selection_.press(term, layout_, px, py, SDL_GetTicksNS())) dirty_ = true;
+          break;
+        }
+        if (left && !e.button.down && selecting_) {
+          selecting_ = false;
+          selection_.release(term, layout_, px, py);
+          break;
+        }
+        if (e.button.down && selection_.clear(term)) dirty_ = true;
+        send(input_.mouse_button(term, layout_, px, py, e.button.button, e.button.down, SDL_GetModState()));
       }
         break;
       case SDL_EVENT_MOUSE_MOTION:
+        if (selecting_) {
+          // Option (Alt) selects a rectangle.
+          if (selection_.drag(term, layout_, to_pixels(e.motion.x), to_pixels(e.motion.y), SDL_GetModState() & SDL_KMOD_ALT)) dirty_ = true;
+          break;
+        }
         send(input_.mouse_motion(term, layout_, to_pixels(e.motion.x), to_pixels(e.motion.y), SDL_GetModState()));
         break;
       case SDL_EVENT_MOUSE_WHEEL: {
@@ -474,8 +627,38 @@ class App {
         break;
       }
       default:
+        if (e.type == command_event_) perform(static_cast<Command>(e.user.code));
         break;
     }
+  }
+
+  // Tells the input method where the cursor is, so its candidate list opens beside it.
+  void update_input_area() {
+    const auto& c = renderer_->cursor_rect();
+    if (!c.visible) return;
+    const float d = SDL_GetWindowPixelDensity(window_);
+    const SDL_Rect r{static_cast<int>(c.x / d), static_cast<int>(c.y / d), static_cast<int>(std::ceil(c.w / d)), static_cast<int>(std::ceil(c.h / d))};
+    if (r.x == input_area_.x && r.y == input_area_.y && r.w == input_area_.w && r.h == input_area_.h) return;
+    input_area_ = r;
+    SDL_SetTextInputArea(window_, &r, 0);
+  }
+
+  static std::string quote_path(const std::string& path) {
+#if defined(_WIN32)
+    return path.find_first_of(" &()[]{}^=;!'+,`~") == std::string::npos ? path : "\"" + path + "\"";
+#else
+    const bool plain = !path.empty() && path.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-./+@%:,") == std::string::npos;
+    if (plain) return path;
+    std::string out = "'";
+    for (char ch : path) out += ch == '\'' ? std::string("'\\''") : std::string(1, ch);
+    return out + "'";
+#endif
+  }
+
+  static bool app_reads_mouse(GhosttyTerminal term) {
+    bool tracking = false;
+    ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING, &tracking);
+    return tracking;
   }
 
   void loop() {
@@ -483,6 +666,7 @@ class App {
       SDL_Event e;
       int timeout = -1;
       if (dirty_) timeout = session_->held() ? 8 : 0;
+      if (selection_.autoscrolling()) timeout = timeout < 0 ? kAutoscrollMs : std::min(timeout, kAutoscrollMs);
       if (next_frame_at_) {
         const int64_t left = static_cast<int64_t>(next_frame_at_) - static_cast<int64_t>(SDL_GetTicks());
         timeout = timeout < 0 ? static_cast<int>(std::max<int64_t>(0, left)) : std::min(timeout, static_cast<int>(std::max<int64_t>(0, left)));
@@ -494,6 +678,10 @@ class App {
       }
       flush_pending();
 
+      if (selection_.autoscrolling() && SDL_GetTicks() >= last_tick_ + kAutoscrollMs) {
+        last_tick_ = SDL_GetTicks();
+        if (selection_.tick(session_->terminal(), layout_)) dirty_ = true;
+      }
       if (session_->pump()) dirty_ = true;
       if (title_changed_) {
         title_changed_ = false;
@@ -504,8 +692,9 @@ class App {
       if (next_frame_at_ && SDL_GetTicks() >= next_frame_at_) dirty_ = true, next_frame_at_ = 0;
 
       if (dirty_ && !session_->held()) {
-        const int64_t next = renderer_->draw(session_->terminal(), layout_, focused_);
+        const int64_t next = renderer_->draw(session_->terminal(), layout_, focused_, composing_);
         SDL_RenderPresent(sdl_);
+        update_input_area();
         dirty_ = false;
         next_frame_at_ = next >= 0 ? SDL_GetTicks() + static_cast<Uint64>(next) : 0;
       }
@@ -518,8 +707,14 @@ class App {
   std::unique_ptr<Renderer> renderer_;
   std::unique_ptr<Session> session_;
   Input input_;
+  Selection selection_;
   Layout layout_;
-  Uint32 wake_event_ = 0;
+  Uint32 wake_event_ = 0, command_event_ = 0;
+  static constexpr int kAutoscrollMs = 15;
+  Uint64 last_tick_ = 0;
+  bool selecting_ = false;
+  std::string composing_, dropped_;
+  SDL_Rect input_area_{-1, -1, 0, 0};
   std::optional<SDL_KeyboardEvent> pending_;
   float default_points_ = 13;
   float wheel_x_ = 0, wheel_y_ = 0;

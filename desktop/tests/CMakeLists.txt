@@ -1,0 +1,17 @@
+# AXTUI Desktop's tests: the parts that don't need a window.
+add_executable(axtui_host_selection_test selection_test.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../host/selection.cpp)
+target_include_directories(axtui_host_selection_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../host)
+target_link_libraries(axtui_host_selection_test PRIVATE ghostty-vt-static SDL3_ttf::SDL3_ttf SDL3::SDL3)
+add_test(NAME host_selection COMMAND axtui_host_selection_test)
+
+set(pty_source ${CMAKE_CURRENT_SOURCE_DIR}/../host/pty_posix.cpp)
+if(WIN32)
+  set(pty_source ${CMAKE_CURRENT_SOURCE_DIR}/../host/pty_windows.cpp)
+endif()
+add_executable(axtui_host_session_test session_test.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../host/session.cpp ${pty_source})
+target_include_directories(axtui_host_session_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../host)
+target_link_libraries(axtui_host_session_test PRIVATE ghostty-vt-static)
+if(UNIX AND NOT APPLE)
+  target_link_libraries(axtui_host_session_test PRIVATE util)
+endif()
+add_test(NAME host_session COMMAND axtui_host_session_test)
