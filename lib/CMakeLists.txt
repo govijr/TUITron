@@ -3,7 +3,7 @@
 find_package(ZLIB REQUIRED)
 
 add_library(axtui STATIC
-  src/canvas.cpp src/editor.cpp src/face_coretext.cpp src/flow.cpp src/font_coretext.cpp src/image.cpp
+  src/canvas.cpp src/direct.cpp src/editor.cpp src/face_coretext.cpp src/flow.cpp src/font_coretext.cpp src/image.cpp
   src/image_apple.cpp src/input.cpp src/log.cpp src/loop.cpp src/markdown.cpp src/node.cpp src/png.cpp
   src/presenter.cpp src/terminal.cpp src/test.cpp src/text.cpp src/theme.cpp src/ui.cpp src/widgets.cpp)
 add_library(axtui::axtui ALIAS axtui)

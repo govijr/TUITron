@@ -10,6 +10,8 @@
 #include <chrono>
 #include <cmath>
 
+#include "axtui/direct.hpp"
+#include "axtui/log.hpp"
 #include "axtui/presenter.hpp"
 
 namespace axtui {
@@ -57,31 +59,33 @@ std::string run(App& app, LoopOptions options) {
   const auto start = std::chrono::steady_clock::now();
   auto now = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
   auto fit = [&] {
-    if (canvas.width() > 1) presenter.reset();
+    if (canvas.width() > 1 && !term.direct()) presenter.reset();
     canvas.resize(term.size().width(), term.size().height());
     app.resized(term.size(), term);
   };
   fit();
 
   // Over SSH each frame crosses the network, so draw fewer.
-  const double least = 1.0 / std::min(std::clamp(options.fps, 1, 120), Terminal::remote() ? 20 : 120);
+  const double least = 1.0 / std::min(std::clamp(options.fps, 1, 120), Terminal::remote() && !term.direct() ? 20 : 120);
+  DirectLink* const direct = term.direct();
   double next = 0, drawn = -1, next_theme = 2;
   bool alive = true;
+  uint64_t frames = 0;
   std::vector<Event> events;
   alive = term.read(events);  // what was typed during the checks
   for (const Event& e : events) app.event(e, now());
   while (alive && !g_quit && !app.finished()) {
     double wait = next < 0 ? -1 : std::max(0.0, next - now());
-    if (options.track_theme) {
+    if (options.track_theme && !direct) {
       const double until_theme = std::max(0.0, next_theme - now());
       wait = wait < 0 ? until_theme : std::min(wait, until_theme);
     }
     if (term.escape_pending()) wait = wait < 0 ? 0.03 : std::min(wait, 0.03);
-    pollfd fds[2] = {{STDIN_FILENO, POLLIN, 0}, {g_pipe[0], POLLIN, 0}};
+    pollfd fds[2] = {{term.input_fd(), POLLIN, 0}, {g_pipe[0], POLLIN, 0}};
     const int ready = poll(fds, 2, wait < 0 ? -1 : static_cast<int>(std::ceil(wait * 1000)));
     if (ready < 0 && errno != EINTR) break;
 
-    if (options.track_theme && now() >= next_theme) {
+    if (options.track_theme && !direct && now() >= next_theme) {
       term.query_colors();
       next_theme = now() + 2;
     }
@@ -90,6 +94,8 @@ std::string run(App& app, LoopOptions options) {
     if (ready > 0 && fds[0].revents) {
       alive = term.read(events);
       if (term.image_failed()) draw = true;  // to send it all again another way
+      // A frame that waited for the window to take the last one goes now.
+      if (direct && alive) alive = direct->flush(canvas);
     } else if (ready == 0 && term.escape_pending()) {
       term.flush_escape(events);
     }
@@ -107,7 +113,7 @@ std::string run(App& app, LoopOptions options) {
     for (const Event& e : events) {
       if (e.type == Event::Type::Resize) {
         refit = true;
-      } else if (e.is_ctrl('z')) {
+      } else if (e.is_ctrl('z') && !direct) {
         term.suspend();
         refit = true;
       } else {
@@ -125,12 +131,19 @@ std::string run(App& app, LoopOptions options) {
       continue;
     }
     drawn = now();
+    ++frames;
     const double delay = app.frame(canvas, drawn);
     next = delay < 0 ? -1 : drawn + std::max(delay, least);
     float cx, cy;
     app.caret(cx, cy);
-    alive = presenter.present(canvas, cx, cy);
+    if (direct) {
+      direct->caret(cx, cy);
+      alive = direct->present(canvas);
+    } else {
+      alive = presenter.present(canvas, cx, cy);
+    }
   }
+  log("%llu frames in %.1f s, %s", static_cast<unsigned long long>(frames), now(), direct ? "drawing mode" : "through the terminal");
   term.close();
   return "";
 }

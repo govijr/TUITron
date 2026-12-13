@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "axtui/direct.hpp"
 #include "axtui/log.hpp"
 #include "axtui/text.hpp"
 
@@ -45,9 +46,13 @@ int hex_byte(const std::string& s) {  // "f", "ff", "fff" or "ffff", as a byte
 }
 }  // namespace
 
+Terminal::Terminal() = default;
 Terminal::~Terminal() { close(); }
 
+int Terminal::input_fd() const { return direct_ ? direct_->fd() : STDIN_FILENO; }
+
 bool Terminal::write(std::string_view s) {
+  if (direct_) return true;  // the window shows our frames, not the terminal
   while (!s.empty()) {
     ssize_t n = ::write(STDOUT_FILENO, s.data(), s.size());
     if (n > 0) s.remove_prefix(static_cast<size_t>(n));
@@ -116,6 +121,15 @@ void Terminal::query_colors() {
 
 std::string Terminal::open(bool held_keys, bool theme_colors) {
   want_held_ = held_keys;
+  if ((direct_ = DirectLink::connect())) {
+    const auto& s = direct_->surface();
+    size_ = {s.width / s.cell_w, s.height / s.cell_h, s.cell_w, s.cell_h};
+    colors_.background = s.background;
+    colors_.foreground = s.foreground;
+    keyboard_ = true;  // key releases and focus come with the window's events
+    graphics_ = open_ = true;
+    return "";
+  }
   if (logging()) {
     auto env = [](const char* name) { const char* v = std::getenv(name); return v ? v : ""; };
     log("starting. TERM=%s TERM_PROGRAM=%s TERM_PROGRAM_VERSION=%s", env("TERM"), env("TERM_PROGRAM"), env("TERM_PROGRAM_VERSION"));
@@ -200,9 +214,17 @@ void Terminal::leave() {
   }
 }
 
-void Terminal::close() { leave(); }
+void Terminal::close() {
+  if (direct_) {
+    direct_.reset();
+    open_ = false;
+    return;
+  }
+  leave();
+}
 
 void Terminal::suspend() {
+  if (direct_) return;  // nothing to go back to: the window is the app
   leave();
   signal(SIGTSTP, SIG_DFL);
   raise(SIGTSTP);
@@ -211,6 +233,15 @@ void Terminal::suspend() {
 }
 
 bool Terminal::refresh_size() {
+  if (direct_) {
+    const auto& s = direct_->surface();
+    const TermSize next{s.width / s.cell_w, s.height / s.cell_h, s.cell_w, s.cell_h};
+    const bool changed = next.cols != size_.cols || next.rows != size_.rows || next.cell_w != size_.cell_w || next.cell_h != size_.cell_h;
+    size_ = next;
+    colors_.background = s.background;
+    colors_.foreground = s.foreground;
+    return changed;
+  }
   winsize w{};
   if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) != 0) return false;
   if (w.ws_col) size_.cols = w.ws_col;
@@ -247,6 +278,12 @@ void Terminal::to_pixels(std::vector<Event>& events, size_t from) {
 }
 
 bool Terminal::read(std::vector<Event>& out) {
+  if (direct_) {
+    const bool alive = direct_->read(out, want_held_);
+    for (const Event& e : out)
+      if (e.type == Event::Type::Resize) refresh_size();
+    return alive;
+  }
   if (open_ && !early_.empty()) {
     out.insert(out.end(), early_.begin(), early_.end());
     early_.clear();
@@ -277,6 +314,9 @@ bool Terminal::read(std::vector<Event>& out) {
 
 bool Terminal::remote() { return std::getenv("SSH_CONNECTION") || std::getenv("SSH_CLIENT") || std::getenv("SSH_TTY"); }
 
-void Terminal::copy(const std::string& text) { write("\x1b]52;c;" + base64(text) + "\x1b\\"); }
+void Terminal::copy(const std::string& text) {
+  if (direct_) return direct_->copy(text);
+  write("\x1b]52;c;" + base64(text) + "\x1b\\");
+}
 
 }  // namespace axtui

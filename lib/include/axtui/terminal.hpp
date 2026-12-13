@@ -3,6 +3,7 @@
 #pragma once
 #include <optional>
 #include <array>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,8 @@
 #include "axtui/input.hpp"
 
 namespace axtui {
+
+class DirectLink;
 
 struct TerminalColors {
   std::optional<Color> foreground, background;
@@ -24,7 +27,7 @@ struct TermSize {
 
 class Terminal {
  public:
-  Terminal() = default;
+  Terminal();
   ~Terminal();
   Terminal(const Terminal&) = delete;
   Terminal& operator=(const Terminal&) = delete;
@@ -59,12 +62,18 @@ class Terminal {
   void flush_escape(std::vector<Event>& out) { parser_.flush(out); }
   void copy(const std::string& text);  // to the clipboard, with OSC 52
 
+  // Inside AXTUI Desktop, frames go straight into the window's memory (drawing mode) and
+  // nothing goes through the terminal. Null in a terminal. open() picks this by itself.
+  DirectLink* direct() const { return direct_.get(); }
+  int input_fd() const;  // what to wait on for read()
+
  private:
   void enter();
   void leave();
   void to_pixels(std::vector<Event>& events, size_t from);
   bool handle_reply(const std::string& r);
 
+  std::unique_ptr<DirectLink> direct_;
   InputParser parser_;
   TermSize size_;
   std::vector<Event> early_;  // typed during the checks
