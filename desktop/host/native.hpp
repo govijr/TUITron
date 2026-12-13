@@ -21,6 +21,7 @@ enum class Command : int {
   ZoomReset,
   ToggleFullscreen,
   Minimize,
+  CheckForUpdates,
 };
 
 struct MenuHooks {
@@ -28,6 +29,7 @@ struct MenuHooks {
   Uint32 event = 0;
   // Whether a command can be used right now (Copy needs a selection). Called on the main thread.
   std::function<bool(Command)> enabled;
+  bool updates = false;  // the app menu offers Check for Updates…
 };
 
 // Replaces SDL's default menu bar. Call after SDL_Init. Does nothing where there's no menu bar.

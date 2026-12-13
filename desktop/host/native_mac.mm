@@ -64,6 +64,7 @@ void install_menu(const std::string& app_name, MenuHooks hooks) {
 
     NSMenu* app = submenu(bar, name);
     standard(app, [@"About " stringByAppendingString:name], @selector(orderFrontStandardAboutPanel:), @"");
+    if (g_hooks.updates) command(app, @"Check for Updates…", Command::CheckForUpdates, @"", 0);
     [app addItem:[NSMenuItem separatorItem]];
     NSMenu* services = [[NSMenu alloc] initWithTitle:@"Services"];
     [app addItemWithTitle:@"Services" action:nil keyEquivalent:@""].submenu = services;

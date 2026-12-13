@@ -6,6 +6,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Built-in updates ([docs/updates.md](docs/updates.md)): apps check a feed you host, download and verify the new
+  version in the background, and ask to restart into it, or install it at quit. Updates are signed with Ed25519 over
+  the archive, the app's id, the version and the platform. There's a Check for Updates… menu item. `axtui keygen` makes the
+  signing key, and `axtui release` builds, signs and writes the feed. macOS and Linux (AppImage); not Windows yet.
 - Drawing mode ([docs/drawing-mode.md](docs/drawing-mode.md)): inside AXTUI Desktop, programs draw their pixels into
   memory shared with the window and get input as JSON events over a socket, with no escape codes in between. Apps made
   with the library use it by themselves and still use the kitty graphics protocol in terminals; any language can use

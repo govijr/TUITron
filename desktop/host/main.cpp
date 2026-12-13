@@ -29,6 +29,7 @@
 
 #include "config.hpp"
 #include "direct.hpp"
+#include "updates.hpp"
 #include "input.hpp"
 #include "native.hpp"
 #include "renderer.hpp"
@@ -68,6 +69,7 @@ struct Options {
   FontSpec font;
   uint16_t cols = 100, rows = 32;
   float padding = 4;  // points
+  UpdateConfig update;
   Rgb background{0x16, 0x16, 0x1a}, foreground{0xe6, 0xe6, 0xe6};
 };
 
@@ -115,6 +117,7 @@ void apply(const AppConfig& c, Options& o) {
   o.lock_title = c.window.lock_title;
   o.id = c.id;
   o.version = c.version;
+  o.update = c.update;
   o.shell_env = c.shell_env;
   o.env = c.env;
   o.font.path = c.window.font.string();
@@ -332,7 +335,10 @@ class App {
     MenuHooks menu;
     menu.event = command_event_;
     menu.enabled = [this](Command c) { return enabled(c); };
+    updates_ = std::make_unique<Updates>(o_.update, o_.title, o_.id, o_.version);
+    menu.updates = updates_->enabled();
     install_menu(o_.title, std::move(menu));
+    updates_->start();
 
     SDL_ShowWindow(window_);
     SDL_StartTextInput(window_);
@@ -347,6 +353,9 @@ class App {
     renderer_.reset();
     SDL_DestroyRenderer(sdl_);
     SDL_DestroyWindow(window_);
+    // The program has ended and the window is gone: now an update can replace the app.
+    updates_->finish();
+    updates_.reset();
     TTF_Quit();
     SDL_Quit();
     return code;
@@ -433,6 +442,9 @@ class App {
   void perform(Command c) {
     GhosttyTerminal term = session_->terminal();
     switch (c) {
+      case Command::CheckForUpdates:
+        updates_->check_now();
+        break;
       case Command::Quit:
       case Command::CloseWindow:
         quit_ = true;
@@ -750,6 +762,7 @@ class App {
     GhosttyTerminal term = session_->terminal();
     if (g_log && e.type != wake_event_) std::fprintf(g_log, "%8llu event 0x%x\n", static_cast<unsigned long long>(SDL_GetTicks()), e.type);
     if (direct_->active() && handle_direct(e)) return;
+    if (updates_->handle(e, window_, quit_)) return;
     switch (e.type) {
       case SDL_EVENT_QUIT:
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -977,6 +990,7 @@ class App {
   std::string composing_, dropped_;
   // Drawing mode.
   std::unique_ptr<Direct> direct_;
+  std::unique_ptr<Updates> updates_;
   SDL_Texture* surface_tex_ = nullptr;
   uint64_t surface_gen_ = 0, frames_presented_ = 0;
   struct {

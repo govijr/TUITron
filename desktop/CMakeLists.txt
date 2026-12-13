@@ -1,5 +1,6 @@
 # AXTUI Desktop: runs any terminal UI program as a desktop app.
 #   config/  reading axtui.toml, shared by the host and the CLI
+#   update/  signed updates: making them (CLI) and installing them (host)
 #   host/    axtui-host, the window: SDL3 for windows and input, SDL3_ttf for glyphs, libghostty-vt as the terminal
 #   cli/     axtui, which makes, runs, builds, packages and notarizes apps
 # Cross-platform. Builds by itself (cmake -S desktop -B build-desktop) or from the top-level project.
@@ -35,6 +36,7 @@ FetchContent_Declare(tomlplusplus
   GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(tomlplusplus)
 
+add_subdirectory(update)
 add_subdirectory(config)
 add_subdirectory(host)
 add_subdirectory(cli)

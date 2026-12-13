@@ -2,6 +2,8 @@
 
 #include <toml++/toml.hpp>
 
+#include "sign.hpp"
+
 #include <cctype>
 #include <cstdio>
 #include <sstream>
@@ -14,6 +16,15 @@ bool valid_id(const std::string& id) {
   for (char c : id)
     if (!std::isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '-') return false;
   return true;
+}
+
+// Updates are only as safe as their signature, but the feed should still not be readable or
+// changeable on the way: https, except on this machine for testing.
+bool valid_feed_url(const std::string& url) {
+  if (url.rfind("https://", 0) == 0) return url.size() > 8;
+  for (const char* local : {"http://localhost:", "http://localhost/", "http://127.0.0.1:", "http://127.0.0.1/"})
+    if (url.rfind(local, 0) == 0) return true;
+  return false;
 }
 
 bool valid_hex(const std::string& s) {
@@ -104,8 +115,8 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
   };
 
   for (auto&& [key, value] : t)
-    if (key != "app" && key != "window" && key != "env" && key != "macos")
-      return fail("unknown section [" + std::string(key.str()) + "]; expected [app], [window], [env] or [macos]");
+    if (key != "app" && key != "window" && key != "env" && key != "macos" && key != "update")
+      return fail("unknown section [" + std::string(key.str()) + "]; expected [app], [window], [env], [macos] or [update]");
 
   const auto app = t["app"];
   if (!app.is_table()) return fail("missing the [app] section");
@@ -205,6 +216,24 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
     m.category = mac["category"].value_or(std::string());
   }
 
+  if (const auto up = t["update"]; up) {
+    if (!up.is_table()) return fail("[update] must be a section");
+    for (auto&& [key, value] : *up.as_table()) {
+      static const char* known[] = {"feed", "public_key", "check_on_start"};
+      bool ok = false;
+      for (const char* k : known) ok = ok || key == k;
+      if (!ok) return fail("unknown key update." + std::string(key.str()));
+    }
+    UpdateConfig& u = c.update;
+    u.feed = up["feed"].value_or(std::string());
+    u.public_key = up["public_key"].value_or(std::string());
+    u.check_on_start = up["check_on_start"].value_or(u.check_on_start);
+    if (!valid_feed_url(u.feed))
+      return fail("update.feed must be an https:// address (http:// only for localhost, to test)");
+    if (!sign::from_base64<32>(u.public_key))
+      return fail("update.public_key must be the public key axtui keygen printed (base64, 44 characters)");
+  }
+
   if (const auto env = t["env"]; env) {
     if (!env.is_table()) return fail("[env] must be a section");
     for (auto&& [key, value] : *env.as_table()) {
@@ -243,6 +272,12 @@ std::string to_toml(const AppConfig& c, const fs::path& relative_to) {
   o << "padding = " << w.padding << "\n";
   o << "background = " << quote(w.background) << "\n";
   o << "foreground = " << quote(w.foreground) << "\n";
+  if (c.update.enabled()) {
+    o << "\n[update]\n";
+    o << "feed = " << quote(c.update.feed) << "\n";
+    o << "public_key = " << quote(c.update.public_key) << "\n";
+    o << "check_on_start = " << (c.update.check_on_start ? "true" : "false") << "\n";
+  }
   if (!c.env.empty()) {
     o << "\n[env]\n";
     for (const auto& [k, v] : c.env) o << quote(k) << " = " << quote(v) << "\n";

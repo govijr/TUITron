@@ -23,3 +23,13 @@ if(TARGET axtui AND NOT WIN32)
   target_link_libraries(axtui_host_direct_test PRIVATE axtui::axtui)
   add_test(NAME host_direct COMMAND axtui_host_direct_test)
 endif()
+
+add_executable(axtui_sign_test sign_test.cpp)
+target_link_libraries(axtui_sign_test PRIVATE axtui_update)
+add_test(NAME update_sign COMMAND axtui_sign_test)
+
+if(NOT WIN32)
+  add_executable(axtui_update_test update_test.cpp)
+  target_link_libraries(axtui_update_test PRIVATE axtui_update)
+  add_test(NAME update_flow COMMAND axtui_update_test)
+endif()
