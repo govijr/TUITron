@@ -73,7 +73,9 @@ sending it to the terminal. At 60 frames a second there are 16.7 ms for both.
 
 1. `node` lays out rows and columns, and `canvas` and `font` draw them into a pixel buffer. Core Text draws each
    character once. Its size comes from the terminal's cell width, so text matches the terminal's zoom.
-2. `presenter` splits the buffer into tiles and sends only those that changed. It compresses them on several cores
+2. Inside AXTUI Desktop, the buffer goes straight into memory shared with the window, and only the rows that changed
+   are copied ([drawing mode](drawing-mode.md)); input arrives as events from the window. Nothing in the app changes.
+   In a terminal, `presenter` splits the buffer into tiles and sends only those that changed. It compresses them on several cores
    and sends them in the terminal's input. Each new tile is shown before the old one is deleted, so nothing flickers.
    Apps draw at most 60 frames a second, or 20 over SSH.
 3. `loop` sleeps until there is input, a `wake()` or the next animation frame. It does nothing while the screen is still.
@@ -86,3 +88,5 @@ sending it to the terminal. At 60 frames a second there are 16.7 ms for both.
   nothing and report no error: Rex 1.0.2 does. If a terminal does report errors, the library switches back by itself.
 - **`AXTUI_LOG=<file>`** writes what the terminal said during its checks, which way images are sent, and the size of
   the first frames. Send it along with a bug report.
+- **`AXTUI_NO_DIRECT=1`** makes an app in AXTUI Desktop draw through the terminal, as it would anywhere else, instead of
+  in [drawing mode](drawing-mode.md).

@@ -134,6 +134,9 @@ yet; the same commands are on Ctrl+Shift with the letter.
   isn't in front; macOS asks the user once whether the app may notify. They need a bundled app (`axtui build`) and
   aren't shown on Linux and Windows yet. Programs can write text to the clipboard (OSC 52) but never read it. The bell
   bounces the Dock icon (flashes the taskbar elsewhere) when the window is in the background.
+- **Drawing its own pixels:** a program can skip the terminal and draw straight into the window, with input as events
+  ([drawing mode](drawing-mode.md)). Apps made with the AXTUI library do this by themselves. In drawing mode, Paste
+  and dropped files reach the program as paste events, and the window has no text selection of its own.
 - **Quitting:** closing the window, Quit, or SIGTERM, SIGHUP or SIGINT to the host ends the program too.
 
 `axtui-host --help` lists the host's own flags, which override the config. `AXTUI_HOST_LOG=path` logs input events and
