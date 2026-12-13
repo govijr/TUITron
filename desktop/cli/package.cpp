@@ -70,21 +70,21 @@ bool is_native_binary(const fs::path& file) {
 
 namespace {
 
-std::vector<std::string> lines(const std::string& s) {
+[[maybe_unused]] std::vector<std::string> lines(const std::string& s) {
   std::vector<std::string> out;
   std::istringstream in(s);
   for (std::string line; std::getline(in, line);) out.push_back(line);
   return out;
 }
 
-std::string trim(std::string s) {
+[[maybe_unused]] std::string trim(std::string s) {
   const auto a = s.find_first_not_of(" \t\r\n");
   const auto b = s.find_last_not_of(" \t\r\n");
   return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
 }
 
 // "@loader_path/../Frameworks" for a binary in Contents/MacOS and libraries in Contents/Frameworks.
-std::string relative_from(const fs::path& binary, const fs::path& lib_dir, const char* origin) {
+[[maybe_unused]] std::string relative_from(const fs::path& binary, const fs::path& lib_dir, const char* origin) {
   const fs::path rel = fs::weakly_canonical(lib_dir).lexically_relative(fs::weakly_canonical(binary.parent_path()));
   const std::string r = rel.generic_string();
   return r.empty() || r == "." ? std::string(origin) : std::string(origin) + "/" + r;
@@ -388,7 +388,7 @@ extern "C" void remove_temp_key(int sig) {
 #endif
 
 void guard_temp_key(const fs::path& path) {
-  std::snprintf(g_temp_key, sizeof g_temp_key, "%s", path.c_str());
+  std::snprintf(g_temp_key, sizeof g_temp_key, "%s", path.string().c_str());  // .c_str() is wide on Windows
 #if !defined(_WIN32)
   for (int sig : {SIGINT, SIGTERM, SIGHUP}) std::signal(sig, remove_temp_key);
 #endif

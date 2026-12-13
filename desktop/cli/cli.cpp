@@ -291,7 +291,7 @@ int cmd_run(const Args& a) {
 // ---- build ----
 
 // Makes AppIcon.icns from a .png with the macOS tools sips and iconutil.
-bool make_icns(const fs::path& png, const fs::path& icns, std::string& error) {
+[[maybe_unused]] bool make_icns(const fs::path& png, const fs::path& icns, std::string& error) {
   if (!have_tool("sips") || !have_tool("iconutil")) {
     error = "sips and iconutil (part of macOS) are needed to turn a .png into an icon";
     return false;
@@ -331,7 +331,7 @@ std::string xml_escape(const std::string& s) {
   return out;
 }
 
-std::string info_plist(const AppConfig& c, const std::string& executable, bool has_icon) {
+[[maybe_unused]] std::string info_plist(const AppConfig& c, const std::string& executable, bool has_icon) {
   std::ostringstream o;
   auto kv = [&](const char* key, const std::string& value) { o << "  <key>" << key << "</key>\n  <string>" << xml_escape(value) << "</string>\n"; };
   o << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -431,7 +431,7 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
         std::fprintf(stderr, "axtui: warning: app.cwd is inside the project (%s); the built app will still use that absolute path\n", c.cwd.c_str());
     }
 
-    bool has_icon = false;
+    [[maybe_unused]] bool has_icon = false;  // not used on Windows yet
     bundled.icon.clear();
     if (!c.icon.empty()) {
 #if defined(__APPLE__)
@@ -501,7 +501,7 @@ void say(const std::string& s) {
 // What to do with a submission's status: staple it, explain the rejection, or say it's still going.
 // Exit codes: 0 notarized (or submitted, for --no-wait), 1 failed or rejected, 3 still being checked
 // when asked with --check, so a script can poll it.
-int finish_submission(const fs::path& file, const pkg::Submission& sub, const pkg::NotaryAuth& auth, bool checking = false) {
+[[maybe_unused]] int finish_submission(const fs::path& file, const pkg::Submission& sub, const pkg::NotaryAuth& auth, bool checking = false) {
   std::error_code ec;
   if (sub.status == "Accepted") {
     say("Apple accepted it; attaching the ticket so it opens offline too");
@@ -525,7 +525,7 @@ int finish_submission(const fs::path& file, const pkg::Submission& sub, const pk
 }
 
 // The disk image axtui package makes for a config, when notarize is given no file.
-fs::path default_package(const AppConfig& c, const Args& a) {
+[[maybe_unused]] fs::path default_package(const AppConfig& c, const Args& a) {
   const fs::path out_dir = a.out.empty() ? c.file.parent_path() / "dist" : fs::absolute(a.out);
   return out_dir / (safe_name(c.name) + "-" + c.version + ".dmg");
 }

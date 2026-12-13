@@ -79,7 +79,7 @@ bool run(const std::vector<std::string>& argv, bool wait = true) {
 }
 #endif
 
-std::string read_file(const fs::path& p) {
+[[maybe_unused]] std::string read_file(const fs::path& p) {
   std::ifstream in(p, std::ios::binary);
   std::ostringstream s;
   s << in.rdbuf();
