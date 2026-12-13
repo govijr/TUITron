@@ -1,5 +1,5 @@
 # axtui-host: the window an app runs in.
-set(sources main.cpp session.cpp renderer.cpp input.cpp selection.cpp shell_env.cpp)
+set(sources main.cpp session.cpp renderer.cpp input.cpp selection.cpp direct.cpp shell_env.cpp)
 if(WIN32)
   list(APPEND sources pty_windows.cpp)
 else()
@@ -14,6 +14,8 @@ else()
 endif()
 
 add_executable(axtui-host ${sources})
+# wire.hpp, drawing mode's messages, is header-only and shared with the library.
+target_include_directories(axtui-host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include)
 target_link_libraries(axtui-host PRIVATE axtui_config ghostty-vt-static SDL3_ttf::SDL3_ttf SDL3::SDL3)
 if(UNIX AND NOT APPLE)
   target_link_libraries(axtui-host PRIVATE util)  # forkpty

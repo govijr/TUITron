@@ -28,6 +28,7 @@
 #endif
 
 #include "config.hpp"
+#include "direct.hpp"
 #include "input.hpp"
 #include "native.hpp"
 #include "renderer.hpp"
@@ -317,7 +318,15 @@ class App {
     hooks.notify = [](const std::string& title, const std::string& body) { notify(title, body); };
     hooks.copy = [](const std::string& text) { return SDL_SetClipboardText(text.c_str()); };
     session_ = std::make_unique<Session>(layout_.grid, o_.background, o_.foreground, hooks);
-    if (std::string error; !session_->start(spawn_options(o_), error)) return fail_with(error);
+    // Drawing mode: the program gets a socket as fd 3, and uses it if it wants to draw its own pixels.
+    direct_ = std::make_unique<Direct>(hooks.wake);
+    SpawnOptions spawn = spawn_options(o_);
+    if (Direct::available() && direct_->child_fd() >= 0) {
+      spawn.fd3 = direct_->child_fd();
+      spawn.env.push_back({"AXTUI_DIRECT", "3"});
+    }
+    if (std::string error; !session_->start(spawn, error)) return fail_with(error);
+    direct_->started();
 
     command_event_ = SDL_RegisterEvents(1);
     MenuHooks menu;
@@ -329,7 +338,10 @@ class App {
     SDL_StartTextInput(window_);
     loop();
 
+    if (direct_->active()) direct_->send(axtui::wire::Value::message("close"));
     const int code = session_->exit_code();
+    direct_.reset();
+    if (surface_tex_) SDL_DestroyTexture(surface_tex_);
     selection_.release_terminal(session_->terminal());
     session_.reset();
     renderer_.reset();
@@ -408,7 +420,9 @@ class App {
   bool enabled(Command c) const {
     switch (c) {
       case Command::Copy:
-        return Selection::active(session_->terminal());
+        return !direct_->active() && Selection::active(session_->terminal());
+      case Command::SelectAll:
+        return !direct_->active();
       case Command::Paste:
         return SDL_HasClipboardText();
       default:
@@ -428,6 +442,11 @@ class App {
         break;
       case Command::Paste:
         if (char* text = SDL_GetClipboardText()) {
+          if (direct_->active()) {
+            direct_->send(axtui::wire::Value::message("paste").set("text", text));
+            SDL_free(text);
+            break;
+          }
           if (selection_.clear(term)) dirty_ = true;
           scroll_to_bottom();
           send(input_.paste(term, text));
@@ -492,13 +511,245 @@ class App {
 
   void flush_pending() {
     if (!pending_) return;
-    send(input_.key(session_->terminal(), *pending_, ""));
+    key_out(*pending_, "");
     pending_.reset();
+  }
+
+  // A key, with the text it typed: to the program's drawing-mode socket, or its terminal.
+  void key_out(const SDL_KeyboardEvent& k, const std::string& text) {
+    if (direct_->active()) direct_->send(direct_key(k, text));
+    else send(input_.key(session_->terminal(), k, text));
+  }
+
+  static axtui::wire::Value mods_of(SDL_Keymod m) {
+    auto a = axtui::wire::Value::array();
+    if (m & SDL_KMOD_SHIFT) a.items.emplace_back("shift");
+    if (m & SDL_KMOD_CTRL) a.items.emplace_back("ctrl");
+    if (m & SDL_KMOD_ALT) a.items.emplace_back("alt");
+    if (m & SDL_KMOD_GUI) a.items.emplace_back("super");
+    return a;
+  }
+
+  static axtui::wire::Value direct_key(const SDL_KeyboardEvent& k, const std::string& text) {
+    const char* name = "Char";
+    switch (k.scancode) {
+      case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: name = "Enter"; break;
+      case SDL_SCANCODE_TAB: name = "Tab"; break;
+      case SDL_SCANCODE_BACKSPACE: name = "Backspace"; break;
+      case SDL_SCANCODE_DELETE: name = "Delete"; break;
+      case SDL_SCANCODE_ESCAPE: name = "Escape"; break;
+      case SDL_SCANCODE_UP: name = "Up"; break;
+      case SDL_SCANCODE_DOWN: name = "Down"; break;
+      case SDL_SCANCODE_LEFT: name = "Left"; break;
+      case SDL_SCANCODE_RIGHT: name = "Right"; break;
+      case SDL_SCANCODE_HOME: name = "Home"; break;
+      case SDL_SCANCODE_END: name = "End"; break;
+      case SDL_SCANCODE_PAGEUP: name = "PageUp"; break;
+      case SDL_SCANCODE_PAGEDOWN: name = "PageDown"; break;
+      default:
+        if (k.scancode >= SDL_SCANCODE_F1 && k.scancode <= SDL_SCANCODE_F12) {
+          static const char* f[] = {"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"};
+          name = f[k.scancode - SDL_SCANCODE_F1];
+        }
+    }
+    auto m = axtui::wire::Value::message("key");
+    m.set("action", !k.down ? "release" : k.repeat ? "repeat" : "press").set("key", name);
+    if (std::string(name) == "Char") {
+      const SDL_Keycode base = SDL_GetKeyFromScancode(k.scancode, SDL_KMOD_NONE, false);
+      if (base == 0 || base >= 0x110000 || base < 0x20) return axtui::wire::Value();  // a key with no character: nothing to say
+      std::string ch;
+      axtui::wire::detail::Parser::utf8(ch, static_cast<uint32_t>(base));
+      m.set("char", ch);
+    }
+    m.set("text", text).set("mods", mods_of(k.mod));
+    return m;
+  }
+
+  // Mouse positions on the surface, from the window's.
+  float surface_x(float window_x) const { return to_pixels(window_x) - static_cast<float>(layout_.left); }
+  float surface_y(float window_y) const { return to_pixels(window_y) - static_cast<float>(layout_.top); }
+
+  // Input while the program draws its own pixels. Returns true if it was handled.
+  bool handle_direct(const SDL_Event& e) {
+    using axtui::wire::Value;
+    switch (e.type) {
+      case SDL_EVENT_KEY_DOWN:
+        flush_pending();
+        if (shortcut(e.key) || !composing_.empty() || Input::is_modifier(e.key)) return true;
+        if (Input::types_text(e.key)) pending_ = e.key;
+        else if (Value k = direct_key(e.key, ""); k.kind == Value::Kind::Object) direct_->send(k);
+        return true;
+      case SDL_EVENT_KEY_UP:
+        flush_pending();
+        if (!composing_.empty() || Input::is_modifier(e.key)) return true;
+        if (Value k = direct_key(e.key, ""); k.kind == Value::Kind::Object) direct_->send(k);
+        return true;
+      case SDL_EVENT_TEXT_INPUT:
+        if (!composing_.empty()) composing_.clear(), dirty_ = true;
+        if (pending_) {
+          if (Value k = direct_key(*pending_, e.text.text); k.kind == Value::Kind::Object) direct_->send(k);
+          else direct_->send(Value::message("text").set("text", e.text.text));
+          pending_.reset();
+        } else {
+          direct_->send(Value::message("text").set("text", e.text.text));
+        }
+        return true;
+      case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      case SDL_EVENT_MOUSE_BUTTON_UP: {
+        float x, y;
+        click_position(e.button, x, y);
+        const int button = e.button.button == SDL_BUTTON_LEFT ? 0 : e.button.button == SDL_BUTTON_MIDDLE ? 1 : e.button.button == SDL_BUTTON_RIGHT ? 2 : -1;
+        if (button < 0) return true;
+        held_button_ = e.button.down ? button : -1;
+        direct_->send(Value::message("mouse")
+                          .set("action", e.button.down ? "press" : "release")
+                          .set("button", button)
+                          .set("x", surface_x(x))
+                          .set("y", surface_y(y))
+                          .set("mods", mods_of(SDL_GetModState())));
+        return true;
+      }
+      case SDL_EVENT_MOUSE_MOTION:
+        direct_->send(Value::message("mouse")
+                          .set("action", "move")
+                          .set("button", held_button_)
+                          .set("x", surface_x(e.motion.x))
+                          .set("y", surface_y(e.motion.y))
+                          .set("mods", mods_of(SDL_GetModState())));
+        return true;
+      case SDL_EVENT_MOUSE_WHEEL: {
+        wheel_x_ += e.wheel.x;
+        wheel_y_ += e.wheel.y;
+        auto notch = [&](float& acc, bool vertical) {
+          while (std::fabs(acc) >= 1) {
+            const int dir = acc > 0 ? 1 : -1;
+            acc -= static_cast<float>(dir);
+            direct_->send(Value::message("wheel")
+                              .set("dx", vertical ? 0 : dir)
+                              .set("dy", vertical ? dir : 0)
+                              .set("x", surface_x(e.wheel.mouse_x))
+                              .set("y", surface_y(e.wheel.mouse_y))
+                              .set("mods", mods_of(SDL_GetModState())));
+          }
+        };
+        notch(wheel_y_, true);
+        notch(wheel_x_, false);
+        return true;
+      }
+      case SDL_EVENT_WINDOW_FOCUS_GAINED:
+      case SDL_EVENT_WINDOW_FOCUS_LOST:
+        focused_ = e.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+        direct_->send(Value::message("focus").set("focused", focused_));
+        dirty_ = true;
+        return true;
+      case SDL_EVENT_DROP_COMPLETE:
+        if (!dropped_.empty()) direct_->send(Value::message("paste").set("text", dropped_));
+        dropped_.clear();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  // What the program asks for in drawing mode.
+  void handle_direct_messages() {
+    bool changed = false;
+    auto messages = direct_->pump(changed);
+    if (changed) {
+      dirty_ = true;
+      pending_.reset();
+      held_button_ = -1;
+      if (direct_->active()) {
+        if (selection_.clear(session_->terminal())) dirty_ = true;
+      } else {
+        if (surface_tex_) SDL_DestroyTexture(surface_tex_), surface_tex_ = nullptr;
+        caret_ = {};
+        caret_set_ = false;
+      }
+    }
+    if (!direct_->active()) return;
+    direct_->resize(direct_metrics());
+    for (const auto& m : messages) {
+      const std::string t = m.type();
+      if (t == "present") {
+        present_surface(m);
+        direct_->presented(m);
+      } else if (t == "title") {
+        if (!o_.lock_title) {
+          const std::string text = m.str("text");
+          SDL_SetWindowTitle(window_, text.empty() ? o_.title.c_str() : text.c_str());
+        }
+      } else if (t == "caret") {
+        caret_ = {static_cast<float>(m.num("x")), static_cast<float>(m.num("y")), static_cast<float>(m.num("w", 1)), static_cast<float>(m.num("h"))};
+        caret_set_ = true;
+        dirty_ = true;
+      } else if (t == "copy") {
+        SDL_SetClipboardText(m.str("text").c_str());
+      } else if (t == "notify") {
+        notify(m.str("title"), m.str("body"));
+      }
+    }
+  }
+
+  Direct::Metrics direct_metrics() const {
+    Direct::Metrics m;
+    m.cell_w = static_cast<int>(layout_.grid.cell_w);
+    m.cell_h = static_cast<int>(layout_.grid.cell_h);
+    m.width = layout_.grid.cols * m.cell_w;
+    m.height = layout_.grid.rows * m.cell_h;
+    m.scale = SDL_GetWindowDisplayScale(window_);
+    char hex[8];
+    std::snprintf(hex, sizeof hex, "%02x%02x%02x", o_.background.r, o_.background.g, o_.background.b);
+    m.background = hex;
+    std::snprintf(hex, sizeof hex, "%02x%02x%02x", o_.foreground.r, o_.foreground.g, o_.foreground.b);
+    m.foreground = hex;
+    return m;
+  }
+
+  // Copies the parts of the surface the program changed into the window's texture.
+  void present_surface(const axtui::wire::Value& present) {
+    const auto rects = direct_->rects(present);
+    const Direct::Surface& s = direct_->surface();
+    if (rects.empty() || !s.pixels) return;
+    if (!surface_tex_ || surface_gen_ != s.generation) {
+      if (surface_tex_) SDL_DestroyTexture(surface_tex_);
+      surface_tex_ = SDL_CreateTexture(sdl_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, s.width, s.height);
+      if (!surface_tex_) return;
+      SDL_SetTextureBlendMode(surface_tex_, SDL_BLENDMODE_BLEND);
+      SDL_SetTextureScaleMode(surface_tex_, SDL_SCALEMODE_NEAREST);
+      surface_gen_ = s.generation;
+      // A new texture holds garbage: take the whole surface the first time.
+      const SDL_Rect all{0, 0, s.width, s.height};
+      SDL_UpdateTexture(surface_tex_, &all, s.pixels, s.stride);
+    } else {
+      for (const auto& r : rects) {
+        const SDL_Rect sr{r.x, r.y, r.w, r.h};
+        SDL_UpdateTexture(surface_tex_, &sr, s.pixels + static_cast<size_t>(r.y) * s.stride + static_cast<size_t>(r.x) * 4, s.stride);
+      }
+    }
+    frames_presented_++;
+    dirty_ = true;
+  }
+
+  void draw_direct() {
+    SDL_SetRenderDrawColor(sdl_, o_.background.r, o_.background.g, o_.background.b, 255);
+    SDL_RenderClear(sdl_);
+    if (surface_tex_) {
+      float tw = 0, th = 0;
+      SDL_GetTextureSize(surface_tex_, &tw, &th);
+      const SDL_FRect dst{static_cast<float>(layout_.left), static_cast<float>(layout_.top), tw, th};
+      SDL_RenderTexture(sdl_, surface_tex_, nullptr, &dst);
+    }
+    if (!composing_.empty() && caret_set_) {
+      const GhosttyColorRgb fg{o_.foreground.r, o_.foreground.g, o_.foreground.b}, bg{o_.background.r, o_.background.g, o_.background.b};
+      renderer_->draw_composing(composing_, static_cast<float>(layout_.left) + caret_.x, static_cast<float>(layout_.top) + caret_.y, fg, bg);
+    }
   }
 
   void handle(const SDL_Event& e) {
     GhosttyTerminal term = session_->terminal();
     if (g_log && e.type != wake_event_) std::fprintf(g_log, "%8llu event 0x%x\n", static_cast<unsigned long long>(SDL_GetTicks()), e.type);
+    if (direct_->active() && handle_direct(e)) return;
     switch (e.type) {
       case SDL_EVENT_QUIT:
       case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -634,7 +885,11 @@ class App {
 
   // Tells the input method where the cursor is, so its candidate list opens beside it.
   void update_input_area() {
-    const auto& c = renderer_->cursor_rect();
+    Renderer::CursorRect c = renderer_->cursor_rect();
+    if (direct_->active()) {
+      if (!caret_set_) return;
+      c = {true, static_cast<float>(layout_.left) + caret_.x, static_cast<float>(layout_.top) + caret_.y, std::max(1.0f, caret_.w), caret_.h};
+    }
     if (!c.visible) return;
     const float d = SDL_GetWindowPixelDensity(window_);
     const SDL_Rect r{static_cast<int>(c.x / d), static_cast<int>(c.y / d), static_cast<int>(std::ceil(c.w / d)), static_cast<int>(std::ceil(c.h / d))};
@@ -683,6 +938,7 @@ class App {
         if (selection_.tick(session_->terminal(), layout_)) dirty_ = true;
       }
       if (session_->pump()) dirty_ = true;
+      handle_direct_messages();
       if (title_changed_) {
         title_changed_ = false;
         const std::string t = o_.lock_title ? std::string() : session_->title();
@@ -691,7 +947,12 @@ class App {
       if (session_->finished()) break;
       if (next_frame_at_ && SDL_GetTicks() >= next_frame_at_) dirty_ = true, next_frame_at_ = 0;
 
-      if (dirty_ && !session_->held()) {
+      if (dirty_ && direct_->active()) {
+        draw_direct();
+        SDL_RenderPresent(sdl_);
+        update_input_area();
+        dirty_ = false;
+      } else if (dirty_ && !session_->held()) {
         const int64_t next = renderer_->draw(session_->terminal(), layout_, focused_, composing_);
         SDL_RenderPresent(sdl_);
         update_input_area();
@@ -714,6 +975,15 @@ class App {
   Uint64 last_tick_ = 0;
   bool selecting_ = false;
   std::string composing_, dropped_;
+  // Drawing mode.
+  std::unique_ptr<Direct> direct_;
+  SDL_Texture* surface_tex_ = nullptr;
+  uint64_t surface_gen_ = 0, frames_presented_ = 0;
+  struct {
+    float x = 0, y = 0, w = 0, h = 0;
+  } caret_;
+  bool caret_set_ = false;
+  int held_button_ = -1;
   SDL_Rect input_area_{-1, -1, 0, 0};
   std::optional<SDL_KeyboardEvent> pending_;
   float default_points_ = 13;

@@ -132,6 +132,13 @@ std::unique_ptr<Pty> Pty::spawn(const SpawnOptions& o, std::string& error) {
   }
   if (pid == 0) {
     ::close(report[0]);
+    // fd 3 is the program's: move the report pipe out of its way first.
+    if (o.fd3 >= 0) {
+      const int moved = fcntl(report[1], F_DUPFD_CLOEXEC, 10);
+      if (moved >= 0) ::close(report[1]), report[1] = moved;
+      if (o.fd3 == 3) fcntl(3, F_SETFD, 0);  // keep it across exec
+      else dup2(o.fd3, 3);                    // the copy doesn't close on exec
+    }
     for (int sig : {SIGINT, SIGQUIT, SIGTERM, SIGHUP, SIGPIPE, SIGCHLD, SIGWINCH, SIGTSTP, SIGTTIN, SIGTTOU}) signal(sig, SIG_DFL);
     sigset_t none;
     sigemptyset(&none);

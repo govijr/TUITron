@@ -15,3 +15,11 @@ if(UNIX AND NOT APPLE)
   target_link_libraries(axtui_host_session_test PRIVATE util)
 endif()
 add_test(NAME host_session COMMAND axtui_host_session_test)
+
+# Drawing mode, both ends: needs the library for the program's side.
+if(TARGET axtui AND NOT WIN32)
+  add_executable(axtui_host_direct_test direct_test.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../host/direct.cpp)
+  target_include_directories(axtui_host_direct_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../host)
+  target_link_libraries(axtui_host_direct_test PRIVATE axtui::axtui)
+  add_test(NAME host_direct COMMAND axtui_host_direct_test)
+endif()

@@ -398,25 +398,30 @@ int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused,
     cursor_rect_.w = cw;
     cursor_rect_.h = ch;
   }
-  if (!composing.empty() && cursor_rect_.visible) {
-    const Glyph& g = glyph(composing, 0);
-    const float w = std::max(cw, g.w);
-    fill(sdl_, colors.background, cursor_rect_.x, cursor_rect_.y, w, ch);
-    if (g.tex) {
-      if (g.color) SDL_SetTextureColorMod(g.tex, 255, 255, 255);
-      else SDL_SetTextureColorMod(g.tex, colors.foreground.r, colors.foreground.g, colors.foreground.b);
-      SDL_SetTextureAlphaMod(g.tex, 255);
-      const SDL_FRect dst{cursor_rect_.x, cursor_rect_.y + std::floor((ch - g.h) / 2), g.w, g.h};
-      SDL_RenderTexture(sdl_, g.tex, nullptr, &dst);
-    }
-    const float base = cursor_rect_.y + std::floor((ch - static_cast<float>(TTF_GetFontHeight(fonts_[0]))) / 2) + static_cast<float>(ascent_);
-    fill(sdl_, colors.foreground, cursor_rect_.x, base + line, w, line);
-    cursor_rect_.w = w;
-  }
+  if (!composing.empty() && cursor_rect_.visible)
+    cursor_rect_.w = draw_composing(composing, cursor_rect_.x, cursor_rect_.y, colors.foreground, colors.background);
 
   draw_images(term, layout, GHOSTTY_IMAGE_LAYER_ABOVE_TEXT);
   ghostty_render_state_clean(state_);
   return next_frame;
+}
+
+float Renderer::draw_composing(const std::string& text, float x, float y, GhosttyColorRgb fg, GhosttyColorRgb bg) {
+  const float cw = static_cast<float>(cell_w_), ch = static_cast<float>(cell_h_);
+  const float line = std::max(1.0f, std::round(scale_));
+  const Glyph& g = glyph(text, 0);
+  const float w = std::max(cw, g.w);
+  fill(sdl_, bg, x, y, w, ch);
+  if (g.tex) {
+    if (g.color) SDL_SetTextureColorMod(g.tex, 255, 255, 255);
+    else SDL_SetTextureColorMod(g.tex, fg.r, fg.g, fg.b);
+    SDL_SetTextureAlphaMod(g.tex, 255);
+    const SDL_FRect dst{x, y + std::floor((ch - g.h) / 2), g.w, g.h};
+    SDL_RenderTexture(sdl_, g.tex, nullptr, &dst);
+  }
+  const float base = y + std::floor((ch - static_cast<float>(TTF_GetFontHeight(fonts_[0]))) / 2) + static_cast<float>(ascent_);
+  fill(sdl_, fg, x, base + line, w, line);
+  return w;
 }
 
 }  // namespace axhost

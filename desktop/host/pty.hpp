@@ -22,6 +22,8 @@ struct SpawnOptions {
   std::vector<std::string> unset_env;                        // removed in the child
   std::string cwd;                                           // empty: inherit
   PtySize size;
+  // POSIX: a descriptor the program gets as fd 3 (drawing mode's socket), or -1. Ignored on Windows.
+  int fd3 = -1;
 };
 
 class Pty {

@@ -53,6 +53,10 @@ class Renderer {
   };
   const CursorRect& cursor_rect() const { return cursor_rect_; }
 
+  // Text an input method is composing, underlined, on a box of `bg`, with its top left at (x, y).
+  // Returns its width in pixels.
+  float draw_composing(const std::string& text, float x, float y, GhosttyColorRgb fg, GhosttyColorRgb bg);
+
  private:
   struct Glyph {
     SDL_Texture* tex = nullptr;
