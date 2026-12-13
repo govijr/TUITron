@@ -109,5 +109,32 @@ axtui notarize --check                       # staple it once accepted; exits 3 
 override the config for one run. On Linux `package` makes an AppImage (needs `appimagetool`), and on Windows a zip;
 code signing there isn't done yet.
 
-In the window, Cmd (Ctrl+Shift elsewhere) with Q or W quits, V pastes, and = - 0 zoom. `axtui-host --help` lists the
-host's own flags, which override the config. `AXTUI_HOST_LOG=path` logs input events and the bytes sent for them.
+## In the window
+
+On macOS the app has a menu bar of its own: the app menu (About, Hide, Quit), Edit (Copy, Paste, Select All, plus the
+system's Dictation and Emoji & Symbols), View (zoom and full screen) and Window. Linux and Windows have no menu bar
+yet; the same commands are on Ctrl+Shift with the letter.
+
+| | macOS | Linux, Windows |
+|---|---|---|
+| Copy, paste, select all | Cmd-C, Cmd-V, Cmd-A | Ctrl+Shift+C, V, A |
+| Zoom in, out, actual size | Cmd-=, Cmd--, Cmd-0 | Ctrl+Shift+=, -, 0 |
+| Full screen; minimize | Ctrl-Cmd-F; Cmd-M | Ctrl+Shift+M (minimize) |
+| Quit; close | Cmd-Q; Cmd-W | Ctrl+Shift+Q; W |
+
+- **Selecting text:** drag to select, double-click for a word, triple-click for a line, and hold Option (Alt) for a
+  rectangle. Dragging past the top or bottom scrolls. When the program reads the mouse itself, hold Shift to select.
+  Typing or clicking clears the selection. Apps made with the AXTUI library draw their text as pixels, so they handle
+  selection themselves.
+- **Typing in other languages:** input methods (Japanese, Chinese, Korean, held-down accents) work, with the text being
+  composed drawn at the cursor and the system's candidate list beside it. Keys the input method uses aren't sent to
+  the program.
+- **Dropping files** onto the window types their paths, quoted for a shell, as terminals do.
+- **From the program:** desktop notifications (OSC 9 and OSC 777) show through the Notification Center while the app
+  isn't in front; macOS asks the user once whether the app may notify. They need a bundled app (`axtui build`) and
+  aren't shown on Linux and Windows yet. Programs can write text to the clipboard (OSC 52) but never read it. The bell
+  bounces the Dock icon (flashes the taskbar elsewhere) when the window is in the background.
+- **Quitting:** closing the window, Quit, or SIGTERM, SIGHUP or SIGINT to the host ends the program too.
+
+`axtui-host --help` lists the host's own flags, which override the config. `AXTUI_HOST_LOG=path` logs input events and
+the bytes sent for them.
