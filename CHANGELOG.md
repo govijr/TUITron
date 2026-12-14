@@ -6,6 +6,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Title bar styles (`window.titlebar`, [docs/desktop.md](docs/desktop.md#title-bar)): `transparent` (the default)
+  colours the bar like the app and drops its line, `inline` puts the window buttons in the program's first row, `none`
+  hides both. With `inline` and `none` the blank parts of the first row drag the window. macOS only so far.
+- Demos ([demos/](demos/README.md)): Claude Code, fix-storage and yazi as desktop apps, one `axtui.toml` each.
+- AXTUI Desktop finds a font for characters its fonts don't have (symbols, other scripts, Nerd Font icons) by asking
+  macOS, instead of showing boxes.
 - The library runs on Linux: text is drawn with FreeType and shaped with HarfBuzz (kerning, ligatures, combining
   marks), fonts are found with Fontconfig, with fallback fonts for missing characters and colour emoji, and pictures
   are read with stb_image. `-DAXTUI_TEXT=freetype` uses it on macOS too. The examples except sysmon build there.
@@ -36,6 +42,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The GX interface prototype moved out of this repository.
 
 ### Fixed
+- AXTUI Desktop apps kept the display from sleeping (SDL's default for games).
+- Emoji in AXTUI Desktop were drawn several times larger than a cell.
+- Programs in AXTUI Desktop were given the `PWD` of whatever opened the app, so ones that trust it (such as yazi)
+  started in the wrong folder.
 - `axtui-host` ignored SIGTERM and SIGHUP on macOS; they now quit the app and the program inside it.
 
 ## [0.1.0]
