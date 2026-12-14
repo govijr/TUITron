@@ -220,9 +220,13 @@ class Elf {
   explicit Elf(fs::path lib_dir) : lib_dir_(std::move(lib_dir)) {}
   std::string error;
 
-  bool fix(const fs::path& binary) {
+  // `from` is the folder a copied library came from: its dependencies are looked for there and among the libraries
+  // already copied, since the copy no longer has the original's place or rpath.
+  bool fix(const fs::path& binary, const fs::path& from = {}) {
     std::string out;
-    if (!run("ldd " + quote(binary.string()), &out)) return true;  // static, or not a dynamic ELF
+    std::string ldd = "ldd " + quote(binary.string());
+    if (!from.empty()) ldd = "LD_LIBRARY_PATH=" + quote(from.string() + ":" + lib_dir_.string()) + " " + ldd;
+    if (!run(ldd, &out)) return true;  // static, or not a dynamic ELF
     bool needs_rpath = false;
     for (const auto& line : lines(out)) {
       const auto arrow = line.find("=>");
@@ -239,9 +243,10 @@ class Elf {
       if (copied_.insert(name).second) {
         const fs::path copy = lib_dir_ / name;
         fs::create_directories(lib_dir_);
-        fs::copy_file(fs::canonical(path), copy, fs::copy_options::overwrite_existing);
+        const fs::path original = fs::canonical(path);
+        fs::copy_file(original, copy, fs::copy_options::overwrite_existing);
         fs::permissions(copy, fs::perms::owner_all | fs::perms::group_read | fs::perms::others_read);
-        if (!fix(copy)) return false;
+        if (!fix(copy, fs::path(path).parent_path())) return false;
       }
     }
     if (!needs_rpath) return true;

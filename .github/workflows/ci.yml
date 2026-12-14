@@ -45,9 +45,10 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          # curl for the updater and the globe; FreeType, HarfBuzz and Fontconfig for the library's text and
-          # SDL3_ttf, with fonts to draw; the rest is what SDL3 needs to open windows under X11 and Wayland.
-          sudo apt-get install -y ninja-build pkg-config libcurl4-openssl-dev libfreetype-dev libharfbuzz-dev \
+          # patchelf to bundle libraries into apps; curl for the updater and the globe; FreeType, HarfBuzz and
+          # Fontconfig for the library's text and SDL3_ttf, with fonts to draw; the rest is what SDL3 needs to open
+          # windows under X11 and Wayland.
+          sudo apt-get install -y ninja-build pkg-config patchelf libcurl4-openssl-dev libfreetype-dev libharfbuzz-dev \
             libfontconfig-dev zlib1g-dev fonts-dejavu-core fonts-noto-color-emoji \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgles2-mesa-dev \
