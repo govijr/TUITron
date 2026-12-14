@@ -32,7 +32,7 @@ jobs:
           name: axtui-macos
           path: build/bin/axtui*
 
-  # AXTUI Desktop only: the library draws text with Core Text, so it's macOS only for now.
+  # The library draws text here with FreeType, HarfBuzz and Fontconfig.
   # Ubuntu doesn't package SDL3 yet, so it's built from its release tags against the system's
   # X11, Wayland, FreeType and HarfBuzz, and cached.
   linux:
@@ -45,9 +45,10 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          # curl for the updater; FreeType and HarfBuzz for SDL3_ttf; the rest is what SDL3 needs to
-          # open windows under X11 and Wayland.
+          # curl for the updater and the globe; FreeType, HarfBuzz and Fontconfig for the library's text and
+          # SDL3_ttf, with fonts to draw; the rest is what SDL3 needs to open windows under X11 and Wayland.
           sudo apt-get install -y ninja-build pkg-config libcurl4-openssl-dev libfreetype-dev libharfbuzz-dev \
+            libfontconfig-dev zlib1g-dev fonts-dejavu-core fonts-noto-color-emoji \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgles2-mesa-dev \
             libdbus-1-dev libibus-1.0-dev libudev-dev
