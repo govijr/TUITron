@@ -39,6 +39,7 @@ shell_env = true              # take PATH from the login shell; apps opened from
 [window]
 title = "My TUI"              # default: name; lock_title = true stops the program changing it
 size = "100x32"               # columns x rows
+titlebar = "transparent"      # native, transparent, inline or none (see Title bar below)
 font = "fonts/Mono.ttf"       # default: Menlo, Consolas or DejaVu Sans Mono
 font_size = 13
 padding = 4
@@ -61,6 +62,29 @@ paths relative to it, and every shared library the host and a native program nee
 FreeType, HarfBuzz and theirs), relinked by relative paths. So it runs on machines without Homebrew or any packages.
 On macOS that's `Name.app/Contents/{MacOS,Resources,Frameworks}`; on Linux the libraries go in `lib/` (needs
 `patchelf`), and on Windows the DLLs beside `axtui-host` are copied.
+
+## Title bar
+
+`window.titlebar` sets how the top of the window looks:
+
+| Style | What you see |
+|---|---|
+| `transparent` (default) | The bar takes the app's own background, with no line under it, so the window is one surface. The title stays in the middle. The program starts below the bar. |
+| `inline` | No bar. The window buttons sit in the program's first row, centred on it, like a modern app's toolbar. |
+| `none` | No bar and no window buttons. ⌘W and ⌘Q still close the app. |
+| `native` | The system's own title bar. |
+
+With `inline` and `none`, pressing where the program's first row has nothing drawn drags the window, and a double-click
+there zooms it (or minimises it, as set in System Settings), as on a title bar. Where the program drew something,
+the click goes to the program.
+
+Programs are told the style in `AXTUI_TITLEBAR`, and for `inline`, how many columns of the first row the window
+buttons cover in `AXTUI_TITLEBAR_COLS`, so ones that know about AXTUI can start their first row after them or leave it
+for a title. Programs that don't know (most TUIs) look best with `transparent`, or `inline` when their first row is
+empty, as Claude Code's is.
+
+The styles are macOS only for now. On Linux and Windows `transparent` and `inline` keep the system's bar, and `none`
+removes the window's frame (drag the blank first row to move it).
 
 ## Sharing it
 
