@@ -4,19 +4,19 @@ project(axtui VERSION 0.1.0 DESCRIPTION "Terminal apps drawn with real pixels, a
 include(cmake/AxtuiDefaults.cmake)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# The library draws text with Core Text, so it's macOS only for now (to port, implement font.hpp and face.hpp with
-# FreeType). AXTUI Desktop (the host and the CLI) is cross-platform.
-if(APPLE)
-  set(axtui_on_mac ON)
+# The library draws text with Core Text on macOS and FreeType elsewhere. It needs a POSIX terminal, so it isn't
+# built on Windows yet. AXTUI Desktop (the host and the CLI) runs everywhere.
+if(WIN32)
+  set(axtui_library_default OFF)
 else()
-  set(axtui_on_mac OFF)
+  set(axtui_library_default ON)
 endif()
-option(AXTUI_BUILD_LIBRARY "Build libaxtui (macOS only for now)" ${axtui_on_mac})
+option(AXTUI_BUILD_LIBRARY "Build libaxtui (macOS and Linux)" ${axtui_library_default})
 option(AXTUI_BUILD_DESKTOP "Build AXTUI Desktop: axtui-host and the axtui CLI (needs SDL3, SDL3_ttf and zig 0.17)" ON)
 option(AXTUI_BUILD_EXAMPLES "Build the example apps" ${AXTUI_BUILD_LIBRARY})
 option(AXTUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
-if(AXTUI_BUILD_LIBRARY AND NOT APPLE)
-  message(FATAL_ERROR "libaxtui only has a Core Text font backend so far. Pass -DAXTUI_BUILD_LIBRARY=OFF.")
+if(AXTUI_BUILD_LIBRARY AND WIN32)
+  message(FATAL_ERROR "libaxtui doesn't run on Windows yet. Pass -DAXTUI_BUILD_LIBRARY=OFF.")
 endif()
 if(AXTUI_BUILD_EXAMPLES AND NOT AXTUI_BUILD_LIBRARY)
   set(AXTUI_BUILD_EXAMPLES OFF)

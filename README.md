@@ -11,8 +11,8 @@ AXTUI has two parts that work together or on their own:
 
 The packaged gallery app is about 11 MB, and `hello` is 155 KB.
 
-> **Status: early.** Everything has been built and tested on macOS. AXTUI Desktop is written for Linux and Windows
-> too, but hasn't been run there yet. The library needs macOS for now (its text is drawn with Core Text).
+> **Status: early.** Everything has been built and tested on macOS. CI builds and tests AXTUI Desktop on Linux and
+> Windows, and the library on Linux, but neither has been tried by hand there yet. The library doesn't run on Windows.
 
 ## Quick start
 

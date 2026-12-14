@@ -1,7 +1,8 @@
 # The AXTUI library
 
-A small C++20 library for terminal apps drawn with real pixels, through the kitty graphics protocol. It needs macOS
-(text is drawn with Core Text) and a terminal with the kitty graphics protocol. Elsewhere it says why it can't start and
+A small C++20 library for terminal apps drawn with real pixels, through the kitty graphics protocol. It runs on macOS
+(text is drawn with Core Text) and Linux (FreeType, HarfBuzz and Fontconfig), in a terminal with the kitty graphics
+protocol. Elsewhere it says why it can't start and
 leaves the screen alone. tmux and screen aren't supported.
 
 This is a whole app ([`examples/hello/main.cpp`](../examples/hello/main.cpp)):
@@ -67,12 +68,18 @@ sending it to the terminal. At 60 frames a second there are 16.7 ms for both.
 | A million rows, scrolling | 0.4 ms | 0.8 ms |
 | 1,380 glowing dots, an image and shapes, animated | 2.0 ms | 6.3 ms |
 
-`hello` is 155 KB, and the gallery is about 300 KB (stripped). They only use libraries that come with macOS.
+`hello` is 155 KB, and the gallery is about 300 KB (stripped). On macOS they only use libraries that come with it.
+
+On Linux the library needs FreeType, HarfBuzz, Fontconfig and zlib (on Ubuntu, `libfreetype-dev libharfbuzz-dev
+libfontconfig-dev zlib1g-dev`). Fonts come from Fontconfig: the terminal's font name if it's installed, or else
+`monospace`; characters a font doesn't have come from one that does, and emoji in colour. Pictures are read with
+stb_image (PNG, JPEG, the first frame of a GIF, BMP), so HEIC and the like are macOS only. `-DAXTUI_TEXT=freetype`
+uses the Linux text on macOS too, to try it there.
 
 ## How it works
 
-1. `node` lays out rows and columns, and `canvas` and `font` draw them into a pixel buffer. Core Text draws each
-   character once. Its size comes from the terminal's cell width, so text matches the terminal's zoom.
+1. `node` lays out rows and columns, and `canvas` and `font` draw them into a pixel buffer. Core Text (on Linux,
+   FreeType and HarfBuzz) draws each character once. Its size comes from the terminal's cell width, so text matches the terminal's zoom.
 2. Inside AXTUI Desktop, the buffer goes straight into memory shared with the window, and only the rows that changed
    are copied ([drawing mode](drawing-mode.md)); input arrives as events from the window. Nothing in the app changes.
    In a terminal, `presenter` splits the buffer into tiles and sends only those that changed. It compresses them on several cores

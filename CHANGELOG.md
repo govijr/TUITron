@@ -6,6 +6,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- The library runs on Linux: text is drawn with FreeType and shaped with HarfBuzz (kerning, ligatures, combining
+  marks), fonts are found with Fontconfig, with fallback fonts for missing characters and colour emoji, and pictures
+  are read with stb_image. `-DAXTUI_TEXT=freetype` uses it on macOS too. The examples except sysmon build there.
 - Built-in updates ([docs/updates.md](docs/updates.md)): apps check a feed you host, download and verify the new
   version in the background, and ask to restart into it, or install it at quit. Updates are signed with Ed25519 over
   the archive, the app's id, the version and the platform. There's a Check for Updates… menu item. `axtui keygen` makes the

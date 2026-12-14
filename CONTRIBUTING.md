@@ -4,11 +4,16 @@ Thanks for helping. Bug reports, fixes, ports and examples are all welcome.
 
 ## Building
 
+On macOS:
+
 ```sh
 brew install zig sdl3 sdl3_ttf
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
+
+On Linux, install FreeType, HarfBuzz and Fontconfig, and build SDL3 and SDL3_ttf as the `linux` job in
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) does (Ubuntu doesn't package SDL3 yet).
 
 `-DAXTUI_SANITIZE=ON` builds with ASan and UBSan. A local checkout of Ghostty in `third_party/ghostty` is used instead
 of downloading it.
@@ -34,8 +39,7 @@ of downloading it.
 
 ## Help wanted
 
-- **Linux:** a FreeType backend for the library (`font.hpp` and `face.hpp`), and running AXTUI Desktop there.
+- **Linux:** running AXTUI Desktop and the examples there by hand, and drawing mode and updates on Wayland and X11.
 - **Windows:** running and fixing the ConPTY code in `desktop/host/pty_windows.cpp`, and code signing.
-- **CI** for Linux and Windows once they build.
 
 By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).
