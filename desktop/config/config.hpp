@@ -57,6 +57,9 @@ struct WindowConfig {
   float font_size = 13;
   float padding = 4;
   std::string background = "16161a", foreground = "e6e6e6";
+  // native: the system's title bar. transparent: the bar in the app's background colour, title still shown.
+  // inline: no bar; the window buttons sit in the program's first row. none: no bar and no buttons.
+  std::string titlebar = "transparent";
 };
 
 struct MacConfig {

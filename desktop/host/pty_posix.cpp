@@ -10,6 +10,7 @@
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <thread>
+#include <climits>
 #include <unistd.h>
 #if defined(__APPLE__)
 #include <util.h>
@@ -150,6 +151,11 @@ std::unique_ptr<Pty> Pty::spawn(const SpawnOptions& o, std::string& error) {
       (void)!::write(report[1], &e, sizeof e);
       _exit(127);
     }
+    // Shells and many programs (yazi among them) trust PWD over getcwd(), so it has to say where the program is,
+    // not where whatever opened the app was.
+    char here[PATH_MAX];
+    if (getcwd(here, sizeof here)) setenv("PWD", here, 1);
+    unsetenv("OLDPWD");
     execvp(argv[0], argv.data());
     const int e = errno;
     (void)!::write(report[1], &e, sizeof e);

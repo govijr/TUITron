@@ -21,7 +21,7 @@ if(UNIX AND NOT APPLE)
   target_link_libraries(axtui-host PRIVATE util)  # forkpty
 endif()
 if(APPLE)
-  target_link_libraries(axtui-host PRIVATE "-framework Cocoa" "-framework UserNotifications")
+  target_link_libraries(axtui-host PRIVATE "-framework Cocoa" "-framework CoreText" "-framework UserNotifications")
 endif()
 if(WIN32)
   # axtui build copies every DLL beside axtui-host into the app, so put SDL's there. (Untested.)

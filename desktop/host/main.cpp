@@ -69,9 +69,29 @@ struct Options {
   FontSpec font;
   uint16_t cols = 100, rows = 32;
   float padding = 4;  // points
+  Titlebar titlebar = Titlebar::Transparent;
   UpdateConfig update;
   Rgb background{0x16, 0x16, 0x1a}, foreground{0xe6, 0xe6, 0xe6};
 };
+
+bool parse_titlebar(const std::string& s, Titlebar& out) {
+  if (s == "native") out = Titlebar::Native;
+  else if (s == "transparent") out = Titlebar::Transparent;
+  else if (s == "inline") out = Titlebar::Inline;
+  else if (s == "none") out = Titlebar::None;
+  else return false;
+  return true;
+}
+
+const char* titlebar_name(Titlebar t) {
+  switch (t) {
+    case Titlebar::Native: return "native";
+    case Titlebar::Transparent: return "transparent";
+    case Titlebar::Inline: return "inline";
+    case Titlebar::None: return "none";
+  }
+  return "native";
+}
 
 void usage() {
   std::printf(
@@ -84,6 +104,7 @@ void usage() {
       "  --font-size POINTS  default 13\n"
       "  --size COLSxROWS    starting size in cells, default 100x32\n"
       "  --padding POINTS    space around the grid, default 4\n"
+      "  --titlebar STYLE    native, transparent (default), inline or none\n"
       "  --background RRGGBB, --foreground RRGGBB\n"
       "  --cwd DIR           the program's working directory\n"
       "  --shell-env         take PATH and the rest from the login shell\n\n"
@@ -124,6 +145,7 @@ void apply(const AppConfig& c, Options& o) {
   o.font.points = c.window.font_size;
   o.cols = c.window.cols, o.rows = c.window.rows;
   o.padding = c.window.padding;
+  parse_titlebar(c.window.titlebar, o.titlebar);
   parse_hex(c.window.background.c_str(), o.background);
   parse_hex(c.window.foreground.c_str(), o.foreground);
   if (c.cwd == "home") o.cwd = home_dir();  // apps opened from the Dock start in /, which no program expects
@@ -191,6 +213,12 @@ std::optional<Options> parse(int argc, char** argv) {
     else if (a == "--font") o.font.path = value();
     else if (a == "--font-size") o.font.points = std::clamp(static_cast<float>(std::atof(value())), 4.0f, 96.0f);
     else if (a == "--padding") o.padding = std::max(0.0f, static_cast<float>(std::atof(value())));
+    else if (a == "--titlebar") {
+      if (!parse_titlebar(value(), o.titlebar)) {
+        std::fprintf(stderr, "axtui-host: --titlebar takes native, transparent, inline or none\n");
+        return std::nullopt;
+      }
+    }
     else if (a == "--cwd") o.cwd = value();
     else if (a == "--shell-env") o.shell_env = true;
     else if (a == "--size") {
@@ -279,6 +307,8 @@ class App {
     SDL_SetAppMetadata(o_.title.c_str(), o_.version.c_str(), o_.id.c_str());
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+    // SDL keeps the display awake by default, as games want; an app like this shouldn't.
+    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
     // The window draws what an input method is composing; the OS still shows its list of candidates.
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail_with(std::string("SDL_Init: ") + SDL_GetError());
@@ -295,11 +325,15 @@ class App {
     if (std::string error; !renderer_->set_scale(SDL_GetWindowDisplayScale(window_), error)) return fail_with(error);
     default_points_ = o_.font.points;
 
-    // Size the window to the requested grid.
+    // The title bar. For inline and none, the band at the top is the program's first row with room around it.
     const float display = SDL_GetWindowDisplayScale(window_), density = SDL_GetWindowPixelDensity(window_);
+    band_ = std::max(30.0f, renderer_->cell_h() / density + 2 * std::max(o_.padding, 6.0f));
+    titlebar_ = style_titlebar(window_, o_.titlebar, band_, [this](float x, float y) { return draggable(x, y); });
+
+    // Size the window to the requested grid.
     const float pad = std::round(o_.padding * display);
     const int w = static_cast<int>(std::ceil((o_.cols * renderer_->cell_w() + 2 * pad) / density));
-    const int h = static_cast<int>(std::ceil((o_.rows * renderer_->cell_h() + 2 * pad) / density));
+    const int h = static_cast<int>(std::ceil((o_.rows * renderer_->cell_h() + grid_top() + pad) / density));
     SDL_SetWindowSize(window_, w, h);
     SDL_SetWindowMinimumSize(window_, static_cast<int>(20 * renderer_->cell_w() / density), static_cast<int>(4 * renderer_->cell_h() / density));
     SDL_SetWindowPosition(window_, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -324,6 +358,12 @@ class App {
     // Drawing mode: the program gets a socket as fd 3, and uses it if it wants to draw its own pixels.
     direct_ = std::make_unique<Direct>(hooks.wake);
     SpawnOptions spawn = spawn_options(o_);
+    // Programs that know about it can leave room for the window buttons in their first row.
+    spawn.env.push_back({"AXTUI_TITLEBAR", titlebar_name(o_.titlebar)});
+    if (o_.titlebar == Titlebar::Inline && titlebar_.controls > 0) {
+      const float covered = titlebar_.controls * density - static_cast<float>(layout_.left);
+      spawn.env.push_back({"AXTUI_TITLEBAR_COLS", std::to_string(static_cast<int>(std::ceil(covered / renderer_->cell_w())))});
+    }
     if (Direct::available() && direct_->child_fd() >= 0) {
       spawn.fd3 = direct_->child_fd();
       spawn.env.push_back({"AXTUI_DIRECT", "3"});
@@ -368,21 +408,48 @@ class App {
     return 1;
   }
 
+  bool fullscreen() const { return SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN; }
+
+  // Where the grid starts, in pixels from the top: below a transparent title bar, or with the first row centred in
+  // the band for inline and none. -1: centred, with the system's own title bar.
+  int grid_top() const {
+    const float density = SDL_GetWindowPixelDensity(window_);
+    if (fullscreen() || o_.titlebar == Titlebar::Native) return static_cast<int>(std::round(o_.padding * SDL_GetWindowDisplayScale(window_)));
+    if (o_.titlebar == Titlebar::Transparent) return static_cast<int>(std::round(titlebar_.height * density));
+    return static_cast<int>(std::round((band_ * density - static_cast<float>(renderer_->cell_h())) / 2));
+  }
+
+  // Whether a press at (x, y), in points from the top left, drags the window: under a transparent bar, anywhere in
+  // it; for inline and none, where the first row has nothing drawn.
+  bool draggable(float x, float y) const {
+    if (fullscreen() || o_.titlebar == Titlebar::Native || !renderer_) return false;
+    const float density = SDL_GetWindowPixelDensity(window_);
+    const float px = x * density, py = y * density;
+    if (py < static_cast<float>(layout_.top)) return true;
+    if (o_.titlebar == Titlebar::Transparent || py >= band_ * density || direct_active()) return false;
+    if (py >= static_cast<float>(layout_.top + static_cast<int>(layout_.grid.cell_h))) return false;  // the second row
+    const int col = static_cast<int>(std::floor((px - static_cast<float>(layout_.left)) / static_cast<float>(layout_.grid.cell_w)));
+    return col < 0 || col >= layout_.grid.cols || renderer_->top_cell_blank(col);
+  }
+
+  bool direct_active() const { return direct_ && direct_->active(); }
+
   void relayout() {
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(window_, &w, &h);
     const int pad = static_cast<int>(std::round(o_.padding * SDL_GetWindowDisplayScale(window_)));
+    const int top = grid_top();
     Grid g;
     g.cell_w = renderer_->cell_w();
     g.cell_h = renderer_->cell_h();
     g.cols = static_cast<uint16_t>(std::max(1, (w - 2 * pad) / static_cast<int>(g.cell_w)));
-    g.rows = static_cast<uint16_t>(std::max(1, (h - 2 * pad) / static_cast<int>(g.cell_h)));
+    g.rows = static_cast<uint16_t>(std::max(1, (h - top - pad) / static_cast<int>(g.cell_h)));
     layout_.width = w;
     layout_.height = h;
     layout_.grid = g;
-    // Centre the grid; what's left over becomes an even border.
+    // Centre the grid across; down, it starts below the title bar (or centred, with the system's bar).
     layout_.left = std::max(0, (w - static_cast<int>(g.cols * g.cell_w)) / 2);
-    layout_.top = std::max(0, (h - static_cast<int>(g.rows * g.cell_h)) / 2);
+    layout_.top = o_.titlebar == Titlebar::Native || fullscreen() ? std::max(0, (h - static_cast<int>(g.rows * g.cell_h)) / 2) : top;
     if (session_) session_->resize(g);
     dirty_ = true;
   }
@@ -983,6 +1050,8 @@ class App {
   Input input_;
   Selection selection_;
   Layout layout_;
+  TitlebarArea titlebar_;
+  float band_ = 30;  // points: inline and none's first row, with room around it
   Uint32 wake_event_ = 0, command_event_ = 0;
   static constexpr int kAutoscrollMs = 15;
   Uint64 last_tick_ = 0;

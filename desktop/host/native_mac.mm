@@ -1,7 +1,11 @@
 // macOS: the menu bar (the app, Edit, View and Window menus, with the standard shortcuts) and
 // notifications through the Notification Center.
 #import <Cocoa/Cocoa.h>
+#import <CoreText/CoreText.h>
 #import <UserNotifications/UserNotifications.h>
+
+#include <algorithm>
+#include <cmath>
 
 #include "native.hpp"
 
@@ -125,6 +129,135 @@ bool notify(const std::string& title, const std::string& body) {
                           }];
     return true;
   }
+}
+
+std::string font_file_for(char32_t c) {
+  // Core Text's own choice for the character, as other Mac apps would show it.
+  UniChar units[2];
+  CFIndex n = 1;
+  if (c > 0xFFFF) {
+    units[0] = static_cast<UniChar>(0xD800 + ((c - 0x10000) >> 10));
+    units[1] = static_cast<UniChar>(0xDC00 + ((c - 0x10000) & 0x3FF));
+    n = 2;
+  } else {
+    units[0] = static_cast<UniChar>(c);
+  }
+  CFStringRef str = CFStringCreateWithCharacters(nullptr, units, n);
+  CTFontRef base = CTFontCreateWithName(CFSTR("Menlo"), 13, nullptr);
+  CTFontRef found = str && base ? CTFontCreateForString(base, str, CFRangeMake(0, n)) : nullptr;
+  std::string path;
+  if (found) {
+    // LastResort claims every character, and draws each as a box: a box is drawn anyway.
+    CFStringRef ps = CTFontCopyPostScriptName(found);
+    const bool last_resort = ps && CFStringHasPrefix(ps, CFSTR("LastResort"));
+    if (ps) CFRelease(ps);
+    CGGlyph glyphs[2] = {};
+    if (!last_resort && CTFontGetGlyphsForCharacters(found, units, glyphs, n) && glyphs[0] != 0)
+      if (CFURLRef url = static_cast<CFURLRef>(CTFontCopyAttribute(found, kCTFontURLAttribute))) {
+        char buf[PATH_MAX];
+        if (CFURLGetFileSystemRepresentation(url, true, reinterpret_cast<UInt8*>(buf), sizeof buf)) path = buf;
+        CFRelease(url);
+      }
+    CFRelease(found);
+  }
+  if (base) CFRelease(base);
+  if (str) CFRelease(str);
+  return path;
+}
+
+namespace {
+
+struct TitlebarState {
+  NSWindow* window = nil;
+  Titlebar style = Titlebar::Native;
+  float band = 0;
+  std::function<bool(float, float)> draggable;
+  id resize_observer = nil, fullscreen_observer = nil, event_monitor = nil;
+};
+TitlebarState g_titlebar;
+
+// Centres the window buttons in the band, keeping their spacing. AppKit puts them back on every resize, so this runs
+// after each one, as Electron's trafficLightPosition does.
+void place_buttons() {
+  NSWindow* w = g_titlebar.window;
+  if (!w || g_titlebar.style != Titlebar::Inline || (w.styleMask & NSWindowStyleMaskFullScreen)) return;
+  NSButton* close = [w standardWindowButton:NSWindowCloseButton];
+  NSButton* mini = [w standardWindowButton:NSWindowMiniaturizeButton];
+  NSButton* zoom = [w standardWindowButton:NSWindowZoomButton];
+  NSView* container = close.superview.superview;
+  if (!close || !mini || !zoom || !container) return;
+  const CGFloat h = NSHeight(close.frame), band = std::max<CGFloat>(g_titlebar.band, h + 8);
+  const CGFloat space = NSMinX(mini.frame) - NSMinX(close.frame);
+  const CGFloat left = std::max<CGFloat>(NSMinX(close.frame), std::round((band - h) / 2));
+  NSRect bar = container.frame;
+  bar.size.height = band;
+  bar.origin.y = NSHeight(w.frame) - band;
+  container.frame = bar;
+  int i = 0;
+  for (NSButton* b : @[ close, mini, zoom ]) {
+    NSRect f = b.frame;
+    f.origin.x = left + space * i++;
+    f.origin.y = std::round((band - h) / 2);
+    b.frame = f;
+  }
+}
+
+// What a double-click on a title bar does, as set in System Settings (Desktop & Dock).
+void double_click(NSWindow* w) {
+  NSString* action = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleActionOnDoubleClick"];
+  if ([action isEqualToString:@"Minimize"]) [w performMiniaturize:nil];
+  else if (![action isEqualToString:@"None"]) [w performZoom:nil];
+}
+
+}  // namespace
+
+TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float band, std::function<bool(float, float)> draggable) {
+  TitlebarArea area;
+  if (style == Titlebar::Native) return area;
+  @autoreleasepool {
+    NSWindow* w = (__bridge NSWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+    if (!w) return area;
+    g_titlebar.window = w;
+    g_titlebar.style = style;
+    g_titlebar.band = band;
+    g_titlebar.draggable = std::move(draggable);
+
+    w.styleMask |= NSWindowStyleMaskFullSizeContentView;
+    w.titlebarAppearsTransparent = YES;
+    w.titleVisibility = style == Titlebar::Transparent ? NSWindowTitleVisible : NSWindowTitleHidden;
+    if (@available(macOS 11.0, *)) w.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+    for (NSWindowButton b : {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton})
+      [w standardWindowButton:b].hidden = style == Titlebar::None;
+    area.height = static_cast<float>(NSHeight(w.frame) - NSHeight(w.contentLayoutRect));
+
+    if (style == Titlebar::Inline) {
+      place_buttons();
+      NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
+      g_titlebar.resize_observer = [nc addObserverForName:NSWindowDidResizeNotification object:w queue:nil
+                                               usingBlock:^(NSNotification*) { place_buttons(); }];
+      g_titlebar.fullscreen_observer = [nc addObserverForName:NSWindowDidExitFullScreenNotification object:w queue:nil
+                                                   usingBlock:^(NSNotification*) { place_buttons(); }];
+      area.controls = static_cast<float>(NSMaxX([w standardWindowButton:NSWindowZoomButton].frame) + 8);
+    }
+
+    // The program's content is under the bar, so pressing where it has nothing drags the window, and a double-click
+    // does what a title bar's would. The buttons themselves get their clicks first.
+    g_titlebar.event_monitor = [NSEvent
+        addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
+                                     handler:^NSEvent*(NSEvent* e) {
+                                       NSWindow* win = g_titlebar.window;
+                                       if (e.window != win || !g_titlebar.draggable || (win.styleMask & NSWindowStyleMaskFullScreen))
+                                         return e;
+                                       const NSPoint p = e.locationInWindow;
+                                       const float x = static_cast<float>(p.x);
+                                       const float y = static_cast<float>(NSHeight(win.contentView.frame) - p.y);
+                                       if (!g_titlebar.draggable(x, y)) return e;
+                                       if (e.clickCount == 2) double_click(win);
+                                       else [win performWindowDragWithEvent:e];
+                                       return nil;
+                                     }];
+  }
+  return area;
 }
 
 }  // namespace axhost

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "session.hpp"
@@ -78,6 +79,12 @@ class Renderer {
   void close_fonts();
   void clear_glyphs();
   const Glyph& glyph(const std::string& text, int style);
+ public:
+  // Whether the first row's cell has nothing drawn in it, as of the last frame (for dragging the window there).
+  bool top_cell_blank(int col) const { return col < 0 || col >= static_cast<int>(top_ink_.size()) || !top_ink_[col]; }
+
+ private:
+  void cover(const std::string& text, int style);  // adds fallback fonts for characters no font has yet
   void collect_images(GhosttyTerminal term);
   void draw_images(GhosttyTerminal term, const Layout& layout, GhosttyImageLayer layer);
   SDL_Texture* image_texture(GhosttyKittyGraphics graphics, uint32_t id, uint64_t generation);
@@ -87,6 +94,10 @@ class Renderer {
   float scale_ = 1;
   TTF_Font* fonts_[4] = {};  // regular, bold, italic, bold italic
   std::vector<TTF_Font*> fallback_fonts_;
+  std::vector<uint8_t> top_ink_;  // the first row: 1 where a cell has text, its own colour or the cursor
+  float px_ = 13;
+  std::unordered_set<std::string> fallback_files_;  // asked for, whether or not they opened
+  std::unordered_set<char32_t> uncovered_;          // no installed font has these
   uint32_t cell_w_ = 8, cell_h_ = 16;
   int ascent_ = 12;
   std::unordered_map<std::string, Glyph> glyphs_;

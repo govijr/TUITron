@@ -240,6 +240,7 @@ int cmd_init(const Args& a) {
     << "        # take PATH from the login shell (apps opened from the Dock get a minimal one)\n\n"
     << "[window]\n"
     << "size = \"100x32\"   # columns x rows\n"
+    << "titlebar = \"transparent\"   # native, transparent, inline (buttons in the first row) or none\n"
     << "font_size = 13\n"
     << "# font = \"fonts/YourMono.ttf\"\n"
     << "# background = \"16161a\"\n"

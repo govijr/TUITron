@@ -158,7 +158,7 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
   if (const auto win = t["window"]; win) {
     if (!win.is_table()) return fail("[window] must be a section");
     for (auto&& [key, value] : *win.as_table()) {
-      static const char* known[] = {"title", "lock_title", "size", "font", "font_size", "padding", "background", "foreground"};
+      static const char* known[] = {"title", "lock_title", "size", "font", "font_size", "padding", "background", "foreground", "titlebar"};
       bool ok = false;
       for (const char* k : known) ok = ok || key == k;
       if (!ok) return fail("unknown key window." + std::string(key.str()));
@@ -184,6 +184,9 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
     w.background = win["background"].value_or(w.background);
     w.foreground = win["foreground"].value_or(w.foreground);
     if (!valid_hex(w.background) || !valid_hex(w.foreground)) return fail("window colours must look like \"1e1e24\"");
+    w.titlebar = win["titlebar"].value_or(w.titlebar);
+    if (w.titlebar != "native" && w.titlebar != "transparent" && w.titlebar != "inline" && w.titlebar != "none")
+      return fail("window.titlebar must be \"native\", \"transparent\", \"inline\" or \"none\"");
   }
 
   if (const auto mac = t["macos"]; mac) {
@@ -272,6 +275,7 @@ std::string to_toml(const AppConfig& c, const fs::path& relative_to) {
   o << "padding = " << w.padding << "\n";
   o << "background = " << quote(w.background) << "\n";
   o << "foreground = " << quote(w.foreground) << "\n";
+  o << "titlebar = " << quote(w.titlebar) << "\n";
   if (c.update.enabled()) {
     o << "\n[update]\n";
     o << "feed = " << quote(c.update.feed) << "\n";

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <filesystem>
 
+#include "native.hpp"
+
 namespace axhost {
 namespace {
 
@@ -80,6 +82,8 @@ void Renderer::close_fonts() {
   }
   for (auto f : fallback_fonts_) TTF_CloseFont(f);
   fallback_fonts_.clear();
+  fallback_files_.clear();
+  uncovered_.clear();
 }
 
 void Renderer::clear_glyphs() {
@@ -104,6 +108,7 @@ bool Renderer::set_scale(float pixels_per_point, std::string& error) {
 
   close_fonts();
   clear_glyphs();
+  px_ = px;
   for (int style = 0; style < 4; ++style) {
     fonts_[style] = TTF_OpenFont(path.c_str(), px);
     if (!fonts_[style]) {
@@ -129,6 +134,48 @@ bool Renderer::set_scale(float pixels_per_point, std::string& error) {
   return true;
 }
 
+void Renderer::cover(const std::string& text, int style) {
+  for (size_t i = 0; i < text.size();) {
+    // UTF-8 to a code point; ghostty hands over valid UTF-8.
+    const auto b = static_cast<unsigned char>(text[i]);
+    const int len = b < 0x80 ? 1 : b < 0xE0 ? 2 : b < 0xF0 ? 3 : 4;
+    char32_t c = len == 1 ? b : b & (0x7F >> len);
+    for (int k = 1; k < len && i + k < text.size(); ++k) c = (c << 6) | (static_cast<unsigned char>(text[i + k]) & 0x3F);
+    i += len;
+    // Joiners, variation selectors and the like draw nothing, and controls never reach here.
+    if (c < 0x80 || c == 0x200D || (c >= 0xFE00 && c <= 0xFE0F) || uncovered_.count(c)) continue;
+    bool have = TTF_FontHasGlyph(fonts_[style], c);
+    for (size_t f = 0; f < fallback_fonts_.size() && !have; ++f) have = TTF_FontHasGlyph(fallback_fonts_[f], c);
+    if (have) continue;
+    const std::string file = axhost::font_file_for(c);
+    if (file.empty() || !fallback_files_.insert(file).second) {
+      uncovered_.insert(c);
+      continue;
+    }
+    // A collection (.ttc) holds several faces: the first one with the glyph.
+    TTF_Font* found = nullptr;
+    for (int face = 0; !found; ++face) {
+      SDL_PropertiesID props = SDL_CreateProperties();
+      SDL_SetStringProperty(props, TTF_PROP_FONT_CREATE_FILENAME_STRING, file.c_str());
+      SDL_SetFloatProperty(props, TTF_PROP_FONT_CREATE_SIZE_FLOAT, px_);
+      SDL_SetNumberProperty(props, TTF_PROP_FONT_CREATE_FACE_NUMBER, face);
+      TTF_Font* f = TTF_OpenFontWithProperties(props);
+      SDL_DestroyProperties(props);
+      if (!f) break;
+      const int faces = TTF_GetNumFontFaces(f);
+      if (TTF_FontHasGlyph(f, c)) found = f;
+      else TTF_CloseFont(f);
+      if (face + 1 >= faces) break;
+    }
+    if (!found) {
+      uncovered_.insert(c);
+      continue;
+    }
+    fallback_fonts_.push_back(found);
+    for (auto font : fonts_) TTF_AddFallbackFont(font, found);
+  }
+}
+
 const Renderer::Glyph& Renderer::glyph(const std::string& text, int style) {
   std::string key;
   key.reserve(text.size() + 1);
@@ -138,6 +185,7 @@ const Renderer::Glyph& Renderer::glyph(const std::string& text, int style) {
   if (it != glyphs_.end()) return it->second;
 
   Glyph g;
+  cover(text, style);
   if (SDL_Surface* s = TTF_RenderText_Blended(fonts_[style], text.c_str(), text.size(), SDL_Color{255, 255, 255, 255})) {
     g.color = has_color(s);
     g.tex = SDL_CreateTextureFromSurface(sdl_, s);
@@ -296,6 +344,7 @@ int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused,
   std::string utf8;
   const float cw = static_cast<float>(layout.grid.cell_w), ch = static_cast<float>(layout.grid.cell_h);
 
+  top_ink_.assign(layout.grid.cols, 0);
   // Pass 1: backgrounds, and the text to draw on top.
   if (ghostty_render_state_get(state_, GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR, &rows_) == GHOSTTY_SUCCESS) {
     int y = 0;
@@ -330,6 +379,8 @@ int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused,
 
         uint32_t len = 0;
         ghostty_render_state_row_cells_get(cells_, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_LEN, &len);
+        if (y == 0 && x < static_cast<int>(top_ink_.size()))
+          top_ink_[x] = len > 0 || !same(bg, bg0) || at_cursor || (style.flags & GHOSTTY_STYLE_FLAG_INVERSE);
         const bool decorated = GHOSTTY_STYLE_UNDERLINE(style) != GHOSTTY_SGR_UNDERLINE_NONE || (style.flags & GHOSTTY_STYLE_FLAG_STRIKETHROUGH);
         if ((len > 0 || decorated) && !(style.flags & GHOSTTY_STYLE_FLAG_INVISIBLE)) {
           const uint32_t start = static_cast<uint32_t>(utf8.size());
@@ -360,7 +411,14 @@ int64_t Renderer::draw(GhosttyTerminal term, const Layout& layout, bool focused,
         if (g.color) SDL_SetTextureColorMod(g.tex, 255, 255, 255);
         else SDL_SetTextureColorMod(g.tex, t.fg.r, t.fg.g, t.fg.b);
         SDL_SetTextureAlphaMod(g.tex, alpha);
-        const SDL_FRect dst{t.x, t.y + std::floor((ch - g.h) / 2), g.w, g.h};
+        // Colour emoji fonts only have large bitmaps: shrink anything taller than the cell to fit it, and no wider
+        // than two cells (an emoji's width).
+        float w = g.w, h = g.h;
+        if (h > ch * 1.15f || w > cw * 2.5f) {
+          const float k = std::min(ch / h, cw * 2 / w);
+          w = std::round(w * k), h = std::round(h * k);
+        }
+        const SDL_FRect dst{t.x, t.y + std::floor((ch - h) / 2), w, h};
         SDL_RenderTexture(sdl_, g.tex, nullptr, &dst);
       }
     }
