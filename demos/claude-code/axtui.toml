@@ -1,0 +1,18 @@
+# Claude Code as a desktop app. It runs the `claude` you have installed; nothing is bundled.
+# axtui run --config demos/claude-code/axtui.toml
+
+[app]
+name = "Claude Code"
+id = "dev.axtui.demo.claude-code"
+version = "0.1.0"
+command = ["claude"]
+cwd = "home"
+shell_env = true   # finds `claude` in ~/.local/bin, and your PATH for the tools it runs
+
+[window]
+size = "120x38"
+titlebar = "inline"   # Claude Code leaves its first row empty: the window buttons go there
+font_size = 14
+padding = 8
+background = "141413"
+foreground = "e8e6dc"
