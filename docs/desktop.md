@@ -109,6 +109,11 @@ axtui notarize --check                       # staple it once accepted; exits 3 
 override the config for one run. On Linux `package` makes an AppImage (needs `appimagetool`), and on Windows a zip;
 code signing there isn't done yet.
 
+## Updates
+
+Apps can update themselves from a feed you host: add an `[update]` section, then publish each version with
+`axtui release`. See [updates.md](updates.md).
+
 ## In the window
 
 On macOS the app has a menu bar of its own: the app menu (About, Hide, Quit), Edit (Copy, Paste, Select All, plus the

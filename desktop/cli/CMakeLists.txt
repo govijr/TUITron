@@ -2,7 +2,7 @@
 # The target is axtui_cli because the library is already called axtui; the program is axtui.
 add_library(axtui_package STATIC package.cpp)
 target_include_directories(axtui_package PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(axtui_package PUBLIC axtui_config)
+target_link_libraries(axtui_package PUBLIC axtui_config axtui_update)
 
 add_executable(axtui_cli cli.cpp)
 set_target_properties(axtui_cli PROPERTIES OUTPUT_NAME axtui)

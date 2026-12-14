@@ -31,6 +31,11 @@
 //                                    # to take credentials only from AXTUI_NOTARY_* environment variables (CI)
 //   minimum_system_version = "12.0"
 //   category = "public.app-category.developer-tools"
+//
+//   [update]                         # built-in updates (docs/updates.md)
+//   feed = "https://example.com/myapp/feed.json"   # what axtui release writes, wherever you host it
+//   public_key = "base64…"           # from axtui keygen; updates signed with any other key are refused
+//   check_on_start = true            # look for one a few seconds after starting; false: only from the menu
 #pragma once
 
 #include <cstdint>
@@ -63,6 +68,13 @@ struct MacConfig {
   std::string category;             // LSApplicationCategoryType
 };
 
+struct UpdateConfig {
+  std::string feed;        // empty: no updates
+  std::string public_key;  // base64, 32 bytes
+  bool check_on_start = true;
+  bool enabled() const { return !feed.empty(); }
+};
+
 struct AppConfig {
   fs::path file;  // where it was read from; relative paths below are resolved against its folder
   std::string name, id, version = "0.1.0";
@@ -76,6 +88,7 @@ struct AppConfig {
   std::map<std::string, std::string> env;
   WindowConfig window;
   MacConfig macos;
+  UpdateConfig update;
 
   // The program and its arguments, ready to start.
   std::vector<std::string> argv() const;

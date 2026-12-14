@@ -4,6 +4,8 @@
 //   axtui check              read the config and show what it means
 //   axtui run                run the app in a window, without packaging it
 //   axtui build              package it: Name.app on macOS, a folder on Linux and Windows
+//   axtui keygen             make the key that signs updates
+//   axtui release            build a signed update and the feed that announces it
 
 #include <cctype>
 #include <cstdio>
@@ -16,7 +18,12 @@
 #include <vector>
 
 #include "config.hpp"
+#include "feed.hpp"
 #include "package.hpp"
+#include "sign.hpp"
+
+#include <chrono>
+#include <ctime>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -55,7 +62,9 @@ void usage() {
       "  run              run the app in a window, without packaging it\n"
       "  build            build the app into dist/: Name.app on macOS, a folder elsewhere\n"
       "  package          build, then make a file to hand out: .dmg (macOS), .AppImage (Linux), .zip (Windows)\n"
-      "  notarize [file]  macOS: have Apple notarize a signed .dmg, .pkg, .zip or .app (default: package's .dmg)\n\n"
+      "  notarize [file]  macOS: have Apple notarize a signed .dmg, .pkg, .zip or .app (default: package's .dmg)\n"
+      "  keygen           make the private key that signs updates, and print the public key for [update]\n"
+      "  release          build a signed update and write the feed that announces it, into dist/update\n\n"
       "options:\n"
       "  -c, --config FILE   default ./axtui.toml\n"
       "  -o, --out DIR       where build puts the app, default dist next to the config\n"
@@ -67,7 +76,11 @@ void usage() {
       "  --check             notarize: see how a --no-wait submission went, and staple it if accepted\n"
       "                      (exits 3 while Apple is still checking it)\n"
       "  --id ID             notarize --check: the submission to look up (default: the one recorded beside the file)\n"
-      "  --force             init: overwrite an existing axtui.toml\n\n"
+      "  --force             init, keygen: overwrite an existing file\n"
+      "  --key FILE          keygen: where to write the key; release: the key to sign with\n"
+      "                      (default ~/.axtui/keys/<app id>.key; release also reads AXTUI_UPDATE_KEY)\n"
+      "  --url URL           release: where the update will be downloaded from (default: the feed's folder)\n"
+      "  --notes TEXT        release: what's new, shown to users\n\n"
       "notarization credentials, first found wins:\n"
       "  AXTUI_NOTARY_KEY (.p8 path or its text), AXTUI_NOTARY_KEY_ID, AXTUI_NOTARY_ISSUER   App Store Connect API key\n"
       "  AXTUI_NOTARY_APPLE_ID, AXTUI_NOTARY_TEAM_ID, AXTUI_NOTARY_PASSWORD                Apple ID, app-specific password\n"
@@ -129,7 +142,8 @@ struct Args {
   std::vector<std::string> positional;
   fs::path config = "axtui.toml";
   fs::path out;
-  std::string sign, profile, id;
+  std::string sign, profile, id, url, notes;
+  fs::path key;
   bool force = false, notarize = false, no_notarize = false, no_wait = false, check = false;
 };
 
@@ -162,6 +176,14 @@ std::optional<Args> parse(int argc, char** argv) {
       auto v = value();
       if (!v) return std::nullopt;
       (s == "--sign" ? a.sign : s == "--profile" ? a.profile : a.id) = *v;
+    } else if (s == "--url" || s == "--notes") {
+      auto v = value();
+      if (!v) return std::nullopt;
+      (s == "--url" ? a.url : a.notes) = *v;
+    } else if (s == "--key") {
+      auto v = value();
+      if (!v) return std::nullopt;
+      a.key = *v;
     } else if (s == "--notarize") a.notarize = true;
     else if (s == "--no-notarize") a.no_notarize = true;
     else if (s == "--no-wait") a.no_wait = true;
@@ -269,7 +291,7 @@ int cmd_run(const Args& a) {
 // ---- build ----
 
 // Makes AppIcon.icns from a .png with the macOS tools sips and iconutil.
-bool make_icns(const fs::path& png, const fs::path& icns, std::string& error) {
+[[maybe_unused]] bool make_icns(const fs::path& png, const fs::path& icns, std::string& error) {
   if (!have_tool("sips") || !have_tool("iconutil")) {
     error = "sips and iconutil (part of macOS) are needed to turn a .png into an icon";
     return false;
@@ -309,7 +331,7 @@ std::string xml_escape(const std::string& s) {
   return out;
 }
 
-std::string info_plist(const AppConfig& c, const std::string& executable, bool has_icon) {
+[[maybe_unused]] std::string info_plist(const AppConfig& c, const std::string& executable, bool has_icon) {
   std::ostringstream o;
   auto kv = [&](const char* key, const std::string& value) { o << "  <key>" << key << "</key>\n  <string>" << xml_escape(value) << "</string>\n"; };
   o << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
@@ -409,7 +431,7 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
         std::fprintf(stderr, "axtui: warning: app.cwd is inside the project (%s); the built app will still use that absolute path\n", c.cwd.c_str());
     }
 
-    bool has_icon = false;
+    [[maybe_unused]] bool has_icon = false;  // not used on Windows yet
     bundled.icon.clear();
     if (!c.icon.empty()) {
 #if defined(__APPLE__)
@@ -479,7 +501,7 @@ void say(const std::string& s) {
 // What to do with a submission's status: staple it, explain the rejection, or say it's still going.
 // Exit codes: 0 notarized (or submitted, for --no-wait), 1 failed or rejected, 3 still being checked
 // when asked with --check, so a script can poll it.
-int finish_submission(const fs::path& file, const pkg::Submission& sub, const pkg::NotaryAuth& auth, bool checking = false) {
+[[maybe_unused]] int finish_submission(const fs::path& file, const pkg::Submission& sub, const pkg::NotaryAuth& auth, bool checking = false) {
   std::error_code ec;
   if (sub.status == "Accepted") {
     say("Apple accepted it; attaching the ticket so it opens offline too");
@@ -503,7 +525,7 @@ int finish_submission(const fs::path& file, const pkg::Submission& sub, const pk
 }
 
 // The disk image axtui package makes for a config, when notarize is given no file.
-fs::path default_package(const AppConfig& c, const Args& a) {
+[[maybe_unused]] fs::path default_package(const AppConfig& c, const Args& a) {
   const fs::path out_dir = a.out.empty() ? c.file.parent_path() / "dist" : fs::absolute(a.out);
   return out_dir / (safe_name(c.name) + "-" + c.version + ".dmg");
 }
@@ -621,6 +643,184 @@ int cmd_package(const Args& a) {
   return 0;
 }
 
+// ---- updates ----
+
+fs::path default_key_path(const std::string& app_id) {
+  const char* home = std::getenv("HOME");
+#if defined(_WIN32)
+  if (!home) home = std::getenv("USERPROFILE");
+#endif
+  return fs::path(home ? home : ".") / ".axtui" / "keys" / ((app_id.empty() ? std::string("update") : app_id) + ".key");
+}
+
+// A key file: comment lines, then the private key in base64.
+std::optional<sign::Seed> read_key(const std::string& text) {
+  std::istringstream in(text);
+  std::string line, body;
+  while (std::getline(in, line))
+    if (!line.empty() && line[0] != '#') body += line;
+  return sign::from_base64<32>(body);
+}
+
+int cmd_keygen(const Args& a) {
+  std::string error;
+  std::optional<AppConfig> c;
+  std::error_code ec;
+  if (fs::exists(a.config, ec)) {
+    c = load_config(a.config, error);
+    if (!c) return fail(error);
+  }
+  const fs::path path = a.key.empty() ? default_key_path(c ? c->id : "") : fs::absolute(a.key);
+  if (fs::exists(path, ec) && !a.force)
+    return fail(path.string() + " exists. A new key can't sign updates for apps already out there; pass --force only if you mean to replace it");
+  // Not next to the project, where it could be committed by accident.
+  if (c && !a.key.empty()) {
+    const fs::path r = path.lexically_relative(c->file.parent_path());
+    if (!r.empty() && *r.begin() != "..")
+      std::fprintf(stderr, "axtui: warning: %s is inside the project; keep it out of version control\n", path.string().c_str());
+  }
+  const auto seed = sign::generate();
+  if (!seed) return fail("couldn't get random bytes from the system");
+  fs::create_directories(path.parent_path(), ec);
+  {
+    std::ofstream f(path, std::ios::binary | std::ios::trunc);
+    if (!f) return fail("couldn't write " + path.string());
+    f << "# axtui update signing key" << (c ? " for " + c->id : std::string()) << ". Keep it secret and backed up: updates\n"
+      << "# signed with any other key are refused, so losing it means users must reinstall by hand.\n"
+      << sign::base64(*seed) << "\n";
+  }
+#if !defined(_WIN32)
+  fs::permissions(path, fs::perms::owner_read | fs::perms::owner_write, ec);
+#endif
+  const std::string pub = sign::base64(sign::public_key(*seed));
+  std::printf("wrote the private key to %s (only you can read it)\n\n", path.string().c_str());
+  std::printf("add this to axtui.toml:\n\n[update]\nfeed = \"https://example.com/%s/feed.json\"\npublic_key = \"%s\"\n\n",
+              c ? safe_name(c->name).c_str() : "myapp", pub.c_str());
+  std::printf("for CI, put the key's last line in a secret named AXTUI_UPDATE_KEY.\n");
+  return 0;
+}
+
+std::string now_utc() {
+  const std::time_t t = std::time(nullptr);
+  std::tm tm{};
+#if defined(_WIN32)
+  gmtime_s(&tm, &t);
+#else
+  gmtime_r(&t, &tm);
+#endif
+  char buf[32];
+  std::strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%SZ", &tm);
+  return buf;
+}
+
+int cmd_release(const Args& a) {
+  std::string error;
+  const auto c = load_for_build(a, error);
+  if (!c) return fail(error);
+  if (!c->update.enabled()) return fail("add an [update] section to axtui.toml first (axtui keygen prints one)");
+
+  // The key, from the flag, the environment (CI) or where keygen put it.
+  std::optional<sign::Seed> seed;
+  std::string from;
+  if (!a.key.empty()) {
+    std::ifstream in(a.key, std::ios::binary);
+    if (!in) return fail("couldn't read " + a.key.string());
+    std::ostringstream s;
+    s << in.rdbuf();
+    seed = read_key(s.str()), from = a.key.string();
+  } else if (const char* env = std::getenv("AXTUI_UPDATE_KEY"); env && *env) {
+    seed = read_key(env), from = "AXTUI_UPDATE_KEY";
+  } else {
+    const fs::path p = default_key_path(c->id);
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return fail("no signing key: pass --key, set AXTUI_UPDATE_KEY, or make one with axtui keygen");
+    std::ostringstream s;
+    s << in.rdbuf();
+    seed = read_key(s.str()), from = p.string();
+  }
+  if (!seed) return fail(from + " doesn't hold a signing key");
+  if (sign::base64(sign::public_key(*seed)) != c->update.public_key)
+    return fail("the key in " + from + " doesn't match update.public_key, so the app would refuse what it signs");
+
+  std::string base = a.url;
+  if (base.empty()) base = c->update.feed.substr(0, c->update.feed.rfind('/'));
+  while (!base.empty() && base.back() == '/') base.pop_back();
+
+#if defined(__APPLE__)
+  std::optional<pkg::NotaryAuth> auth;
+  if (c->macos.notarize) {
+    auth = pkg::notary_auth(c->macos.notary_profile, error);
+    if (!auth) return fail(error);
+  }
+#endif
+  const fs::path out_dir = a.out.empty() ? c->file.parent_path() / "dist" : fs::absolute(a.out);
+  const auto built = build_app(*c, out_dir, error);
+  if (!built) return fail(error);
+  say("built " + built->root.string());
+
+  const std::string platform = update::platform();
+  const fs::path dir = out_dir / "update";
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  const std::string name = safe_name(c->name) + "-" + c->version + "-" + platform + ".tar.gz";
+  const fs::path archive = dir / name;
+  fs::remove(archive, ec);
+
+#if defined(__APPLE__)
+  // The app itself is notarized and stapled, as it's what users end up running.
+  if (auth) {
+    pkg::Submission sub;
+    if (!pkg::notary_submit(built->root, *auth, true, sub, error, say)) return fail(error);
+    if (sub.status != "Accepted") return finish_submission(built->root, sub, *auth);
+    if (!pkg::staple(built->root, error)) return fail(error);
+    say("notarized " + built->root.filename().string());
+  } else if (c->macos.sign == "-") {
+    say("warning: signed ad hoc, so the update only runs on this Mac; set macos.sign to share it");
+  }
+  // COPYFILE_DISABLE keeps macOS's ._ metadata files out of the archive.
+  std::string out;
+  if (!pkg::run("COPYFILE_DISABLE=1 tar -czf " + pkg::quote(archive.string()) + " -C " + pkg::quote(out_dir.string()) + " " +
+                    pkg::quote(built->root.filename().string()),
+                &out))
+    return fail("couldn't make the archive:\n" + out);
+#elif defined(_WIN32)
+  return fail("updates aren't supported on Windows yet");
+#else
+  const fs::path image = out_dir / (safe_name(c->name) + ".AppImage");
+  if (!pkg::make_appimage(built->root, *c, image, error)) return fail(error);
+  std::string out;
+  if (!pkg::run("tar -czf " + pkg::quote(archive.string()) + " -C " + pkg::quote(out_dir.string()) + " " + pkg::quote(image.filename().string()), &out))
+    return fail("couldn't make the archive:\n" + out);
+#endif
+
+  const auto sig = sign::sign(*seed, sign::followed_by(sign::from_file(archive), update::signed_trailer(c->id, c->version, platform)));
+  if (!sig) return fail("couldn't read " + archive.string() + " to sign it");
+
+  // The feed: this platform is added to one for the same version (from another machine's
+  // release, say), or it starts a new one.
+  const fs::path feed_path = dir / "feed.json";
+  update::Feed feed;
+  if (std::ifstream in(feed_path); in) {
+    std::ostringstream s;
+    s << in.rdbuf();
+    if (auto old = update::parse_feed(s.str(), error); old && old->version == c->version) feed = *old;
+    else if (old && update::compare_versions(old->version, c->version) > 0)
+      say("warning: replacing a feed for a newer version (" + old->version + ")");
+  }
+  feed.version = c->version;
+  if (!a.notes.empty()) feed.notes = a.notes;
+  feed.date = now_utc();
+  feed.platforms[platform] = {base + "/" + name, sign::base64(*sig), fs::file_size(archive, ec)};
+  write_file(feed_path, update::to_json(feed));
+
+  say("signed " + archive.string());
+  say("wrote " + feed_path.string());
+  say("");
+  say("upload both to " + base + "/, the feed last, so it never points at a file that isn't there yet.");
+  say("apps on older versions will offer " + c->version + " the next time they start.");
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -632,5 +832,7 @@ int main(int argc, char** argv) {
   if (args->command == "build") return cmd_build(*args);
   if (args->command == "package") return cmd_package(*args);
   if (args->command == "notarize") return cmd_notarize(*args);
+  if (args->command == "keygen") return cmd_keygen(*args);
+  if (args->command == "release") return cmd_release(*args);
   return fail("unknown command " + args->command + " (see axtui --help)");
 }

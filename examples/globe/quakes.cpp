@@ -3,11 +3,13 @@
 #include <curl/curl.h>
 
 #include <algorithm>
-#include <charconv>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
+#include <locale>
+#include <sstream>
 #include <unordered_set>
 
 #include "axtui/loop.hpp"
@@ -47,10 +49,14 @@ bool read_row(std::string_view s, size_t& i, std::vector<std::string>& out) {
 }
 
 double number(const std::string& s) {
-  // Unlike strtod, this doesn't depend on the language settings.
+  // Unlike strtod, this doesn't depend on the language settings. (std::from_chars would do, but
+  // older Xcode versions don't have it for floating point.)
+  if (s.empty() || std::isspace(static_cast<unsigned char>(s[0]))) return NAN;
+  std::istringstream in(s);
+  in.imbue(std::locale::classic());
   double v = 0;
-  auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), v);
-  return error == std::errc() && end == s.data() + s.size() && std::isfinite(v) ? v : NAN;
+  in >> v;
+  return in && in.peek() == std::char_traits<char>::eof() && std::isfinite(v) ? v : NAN;
 }
 
 double read_time(const std::string& s) {

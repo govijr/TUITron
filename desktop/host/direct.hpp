@@ -70,7 +70,8 @@ class Direct {
   void drop_surface();
 
   std::function<void()> wake_;
-  int fd_ = -1, child_ = -1;
+  [[maybe_unused]] int fd_ = -1;  // unused on Windows, which has no drawing mode yet
+  int child_ = -1;
   std::thread reader_;
   std::mutex mu_;
   std::string inbox_;
@@ -81,7 +82,7 @@ class Direct {
   std::string dir_;
   Surface surface_;
   Metrics metrics_;
-  size_t mapped_ = 0;
+  [[maybe_unused]] size_t mapped_ = 0;
 };
 
 }  // namespace axhost
