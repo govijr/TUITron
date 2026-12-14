@@ -5,6 +5,7 @@
 name = "Claude Code"
 id = "dev.axtui.demo.claude-code"
 version = "0.1.0"
+icon = "icon.png"
 command = ["claude"]
 cwd = "home"
 shell_env = true   # finds `claude` in ~/.local/bin, and your PATH for the tools it runs

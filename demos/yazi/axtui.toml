@@ -6,6 +6,7 @@
 name = "Yazi"
 id = "dev.axtui.demo.yazi"
 version = "0.1.0"
+icon = "icon.png"
 command = ["yazi"]
 cwd = "home"
 shell_env = true

@@ -6,6 +6,7 @@
 name = "fix-storage"
 id = "dev.axtui.demo.fix-storage"
 version = "0.1.0"
+icon = "icon.png"
 command = ["fix-storage"]
 cwd = "home"
 shell_env = true   # finds node and fix-storage

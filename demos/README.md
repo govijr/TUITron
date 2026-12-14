@@ -22,6 +22,9 @@ open demos/dist/Yazi.app
 Notes:
 
 - `shell_env = true` takes PATH from your login shell, so apps opened from the Dock find `claude`, `node` and the rest.
+- Each demo's app icon is `icon.png`, rendered from `icon.svg` with
+  `rsvg-convert -w 1024 -h 1024 icon.svg -o icon.png`. They are stand-ins, not the projects' own logos: swap in any
+  1024x1024 `.png` (or an `.icns`) and rebuild.
 - yazi's file icons come from a [Nerd Font](https://www.nerdfonts.com). With one installed (for example
   `brew install --cask font-symbols-only-nerd-font`), AXTUI Desktop finds it by itself; without one, icons show as boxes.
 - Claude Code asks whether to trust the folder it starts in (`cwd`, your home folder here). Set `cwd` to a project to
