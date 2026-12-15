@@ -26,8 +26,10 @@ bool is_native_binary(const fs::path& file);
 // Copies every non-system shared library `binary` needs, and what those need, into lib_dir, and
 // points binary and the copies at them by relative paths, so the app runs on machines without
 // them installed. Paths to libraries outside the app (rpaths) are removed.
+// original: where binary was copied from, if it was, for finding libraries it names by relative paths
+// (an axtui-host from a release, whose libraries sit in ../lib beside it).
 // macOS and Linux; on Windows the DLLs beside axtui-host are copied by the caller instead.
-bool bundle_libraries(const fs::path& binary, const fs::path& lib_dir, std::string& error);
+bool bundle_libraries(const fs::path& binary, const fs::path& lib_dir, std::string& error, const fs::path& original = {});
 
 // ---- macOS ----
 

@@ -222,9 +222,10 @@ class Elf {
 
   // `from` is the folder a copied library came from: its dependencies are looked for there and among the libraries
   // already copied, since the copy no longer has the original's place or rpath.
-  bool fix(const fs::path& binary, const fs::path& from = {}) {
+  // `original`: where binary was copied from; ldd reads that, since a copy's relative rpath may lead nowhere yet.
+  bool fix(const fs::path& binary, const fs::path& from = {}, const fs::path& original = {}) {
     std::string out;
-    std::string ldd = "ldd " + quote(binary.string());
+    std::string ldd = "ldd " + quote((original.empty() ? binary : original).string());
     if (!from.empty()) ldd = "LD_LIBRARY_PATH=" + quote(from.string() + ":" + lib_dir_.string()) + " " + ldd;
     if (!run(ldd, &out)) return true;  // static, or not a dynamic ELF
     bool needs_rpath = false;
@@ -270,18 +271,18 @@ class Elf {
 
 }  // namespace
 
-bool bundle_libraries(const fs::path& binary, const fs::path& lib_dir, std::string& error) {
+bool bundle_libraries(const fs::path& binary, const fs::path& lib_dir, std::string& error, const fs::path& original) {
 #if defined(__APPLE__)
   MachO m(lib_dir);
-  if (m.fix(binary, binary)) return true;
+  if (m.fix(binary, original.empty() ? binary : original)) return true;
   error = m.error;
   return false;
 #elif defined(_WIN32)
-  (void)binary, (void)lib_dir, (void)error;
+  (void)binary, (void)lib_dir, (void)error, (void)original;
   return true;
 #else
   Elf e(lib_dir);
-  if (e.fix(binary)) return true;
+  if (e.fix(binary, {}, original)) return true;
   error = e.error;
   return false;
 #endif

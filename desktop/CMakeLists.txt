@@ -6,13 +6,15 @@
 # Cross-platform. Builds by itself (cmake -S desktop -B build-desktop) or from the top-level project.
 cmake_minimum_required(VERSION 3.20)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  project(axtui_desktop VERSION 0.1.0 LANGUAGES C CXX)
+  project(axtui_desktop VERSION 0.2.0 LANGUAGES C CXX)
   include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/AxtuiDefaults.cmake)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 else()
   enable_language(C)
 endif()
 
+# The version axtui --version prints, from project(): a release tag must match it.
+add_compile_definitions(AXTUI_VERSION="${PROJECT_VERSION}")
 if(WIN32)
   add_compile_definitions(NOMINMAX)  # windows.h's min and max macros break std::min and std::max
 endif()

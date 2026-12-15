@@ -40,7 +40,7 @@ using namespace axhost;
 
 namespace {
 
-constexpr const char* kVersion = "0.1.0";
+constexpr const char* kVersion = AXTUI_VERSION;
 
 #if defined(_WIN32)
 constexpr const char* kExe = ".exe";
@@ -453,7 +453,7 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
     for (const auto& e : fs::directory_iterator(host->parent_path()))
       if (e.is_regular_file() && e.path().extension() == ".dll") copy_into(e.path(), exe_dir / e.path().filename());
 #else
-    if (!pkg::bundle_libraries(launcher, lib_dir, error)) return std::nullopt;
+    if (!pkg::bundle_libraries(launcher, lib_dir, error, *host)) return std::nullopt;
     for (const auto& p : programs)
       if (!pkg::bundle_libraries(p, lib_dir, error)) return std::nullopt;
 #endif

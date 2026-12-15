@@ -15,3 +15,13 @@ foreach(target axtui_package axtui_cli)
     target_compile_options(${target} PRIVATE -Wall -Wextra)
   endif()
 endforeach()
+
+# axtui-dist: makes the release folders (bin/ and lib/) that .github/workflows/release.yml uploads.
+add_executable(axtui_dist dist.cpp)
+set_target_properties(axtui_dist PROPERTIES OUTPUT_NAME axtui-dist)
+target_link_libraries(axtui_dist PRIVATE axtui_package)
+if(MSVC)
+  target_compile_options(axtui_dist PRIVATE /W4)
+else()
+  target_compile_options(axtui_dist PRIVATE -Wall -Wextra)
+endif()

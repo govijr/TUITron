@@ -41,7 +41,7 @@ using namespace axhost;
 
 namespace {
 
-constexpr const char* kVersion = "0.1.0";
+constexpr const char* kVersion = AXTUI_VERSION;
 
 // AXTUI_HOST_LOG=path writes input events and the bytes sent for them, for debugging.
 FILE* g_log = nullptr;
