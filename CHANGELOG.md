@@ -5,7 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
+- Releases: a `v*` tag builds AXTUI Desktop for macOS (arm64, x86_64; macOS 12+), Linux (x86_64, arm64) and Windows
+  (x86_64) and makes a draft GitHub release of self-contained archives with checksums and a Homebrew formula.
+  Install with `install.sh` or `brew install govijr/tap/axtui` ([docs/releasing.md](docs/releasing.md)).
+- `axtui-dist` lays out such an archive: `bin/` with `axtui` and `axtui-host`, `lib/` with SDL3 and what it needs.
+  `axtui build` bundles libraries from wherever the host's are, so apps built from a release are self-contained too.
 - Title bar styles (`window.titlebar`, [docs/desktop.md](docs/desktop.md#title-bar)): `transparent` (the default)
   colours the bar like the app and drops its line, `inline` puts the window buttons in the program's first row, `none`
   hides both. With `inline` and `none` the blank parts of the first row drag the window. macOS only so far.

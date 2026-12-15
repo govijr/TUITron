@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(axtui VERSION 0.1.0 DESCRIPTION "Terminal apps drawn with real pixels, and TUIs shipped as desktop apps"
+project(axtui VERSION 0.2.0 DESCRIPTION "Terminal apps drawn with real pixels, and TUIs shipped as desktop apps"
   LANGUAGES C CXX)
 include(cmake/AxtuiDefaults.cmake)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)

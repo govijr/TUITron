@@ -14,22 +14,35 @@ The packaged gallery app is about 11 MB, and `hello` is 155 KB.
 > **Status: early.** Everything has been built and tested on macOS. CI builds and tests AXTUI Desktop on Linux and
 > Windows, and the library on Linux, but neither has been tried by hand there yet. The library doesn't run on Windows.
 
+## Install
+
+```sh
+brew install govijr/tap/axtui                                            # macOS or Linux
+curl -fsSL https://raw.githubusercontent.com/govijr/TUITron/main/install.sh | sh   # or without Homebrew
+```
+
+On Windows, unzip `axtui-windows-x86_64.zip` from the [latest release](https://github.com/govijr/TUITron/releases/latest).
+Releases run on macOS 12+, glibc 2.39+ Linux (Ubuntu 24.04, Fedora 40, Debian 13) and Windows 10+, and need nothing
+else installed.
+
 ## Quick start
+
+Ship an existing TUI as an app:
+
+```sh
+cd path/to/my-tui
+axtui init python3 -m mytui                # writes axtui.toml
+axtui run                                  # try it in a window
+axtui package                              # dist/My-TUI-1.0.0.dmg
+```
+
+To build from source instead (needed for the library and examples):
 
 ```sh
 brew install zig sdl3 sdl3_ttf             # zig 0.17.x builds libghostty-vt
 cmake -S . -B build && cmake --build build -j
 ctest --test-dir build --output-on-failure # about a minute and a half
-```
-
-Ship an existing TUI as an app:
-
-```sh
 export PATH="$PWD/build/bin:$PATH"
-cd path/to/my-tui
-axtui init python3 -m mytui                # writes axtui.toml
-axtui run                                  # try it in a window
-axtui package                              # dist/My-TUI-1.0.0.dmg
 ```
 
 Or write a pixel app with the library ([`examples/hello/main.cpp`](examples/hello/main.cpp)):
