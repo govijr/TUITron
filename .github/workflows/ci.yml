@@ -27,6 +27,8 @@ jobs:
         run: cmake --build build -j
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 300
+      - name: Release layout
+        run: build/bin/axtui-dist build/bin "$RUNNER_TEMP/dist/axtui" && .github/release/check.sh "$RUNNER_TEMP/dist/axtui" none
       - uses: actions/upload-artifact@v4
         with:
           name: axtui-macos
@@ -79,6 +81,8 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 300
+      - name: Release layout
+        run: build/bin/axtui-dist build/bin "$RUNNER_TEMP/dist/axtui" && .github/release/check.sh "$RUNNER_TEMP/dist/axtui" none
       - uses: actions/upload-artifact@v4
         with:
           name: axtui-linux

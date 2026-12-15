@@ -1,0 +1,226 @@
+# Releases AXTUI Desktop (the axtui command and axtui-host).
+#
+#   git tag v0.2.0 && git push origin v0.2.0
+#
+# builds every platform, checks each build reports the tag's version, and makes a DRAFT GitHub release with:
+#   axtui-macos-arm64.tar.gz  axtui-macos-x86_64.tar.gz   macOS 12+
+#   axtui-linux-x86_64.tar.gz axtui-linux-arm64.tar.gz    glibc 2.39+ (Ubuntu 24.04, Fedora 40, Debian 13)
+#   axtui-windows-x86_64.zip
+#   SHA256SUMS, and axtui.rb (the Homebrew formula for these files)
+# Each archive holds axtui/bin (axtui, axtui-host) and axtui/lib (SDL3 and what it needs), laid out by axtui-dist.
+# Publishing the draft (by hand, after a look) updates govijr/homebrew-tap if the HOMEBREW_TAP_TOKEN secret is set.
+#
+# Run it from the Actions tab (workflow_dispatch) to build the archives without releasing anything.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ZIG_VERSION: 0.17.1
+  SDL_TAG: release-3.4.22
+  SDL_TTF_TAG: release-3.2.2
+
+jobs:
+  macos:
+    if: github.event_name != 'release'
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64, zig_arch: aarch64 }
+          - { runner: macos-15-intel, arch: x86_64, zig_arch: x86_64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Everything is built for macOS 12, not the runner's version: Homebrew's SDL would need the runner's.
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: brew install ninja
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Build SDL3 and SDL3_ttf
+        run: |
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch "$SDL_TAG" https://github.com/libsdl-org/SDL.git
+          cmake -S SDL -B SDL/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build SDL/build && cmake --install SDL/build
+          # FreeType and HarfBuzz built in (vendored), so SDL3_ttf is one library with no others behind it.
+          git clone --depth 1 --recursive --shallow-submodules --branch "$SDL_TTF_TAG" https://github.com/libsdl-org/SDL_ttf.git
+          cmake -S SDL_ttf -B SDL_ttf/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DCMAKE_PREFIX_PATH="$HOME/sdl" \
+            -DSDLTTF_VENDORED=ON -DSDLTTF_SAMPLES=OFF -DSDLTTF_PLUTOSVG=OFF
+          cmake --build SDL_ttf/build && cmake --install SDL_ttf/build
+      - name: Build AXTUI Desktop
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/sdl" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DAXTUI_BUILD_LIBRARY=OFF -DAXTUI_BUILD_TESTS=OFF \
+            "-DGHOSTTY_ZIG_BUILD_FLAGS=-Dtarget=${{ matrix.zig_arch }}-macos.12.0"
+          cmake --build build
+      - name: Lay out and check
+        run: |
+          build/bin/axtui-dist build/bin dist/axtui
+          .github/release/check.sh dist/axtui "${{ github.ref_name }}"
+          for f in dist/axtui/bin/* dist/axtui/lib/*; do
+            echo "$f: $(otool -l "$f" | awk '/minos/ {print $2; exit}')"
+          done
+          tar -C dist -czf axtui-macos-${{ matrix.arch }}.tar.gz axtui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axtui-macos-${{ matrix.arch }}
+          path: axtui-macos-${{ matrix.arch }}.tar.gz
+
+  linux:
+    if: github.event_name != 'release'
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, arch: x86_64 }
+          - { runner: ubuntu-24.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config patchelf libcurl4-openssl-dev libfreetype-dev libharfbuzz-dev \
+            libfontconfig-dev zlib1g-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxfixes-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libegl1-mesa-dev libgles2-mesa-dev \
+            libdbus-1-dev libibus-1.0-dev libudev-dev
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Build SDL3 and SDL3_ttf
+        run: |
+          cd "$RUNNER_TEMP"
+          git clone --depth 1 --branch "$SDL_TAG" https://github.com/libsdl-org/SDL.git
+          cmake -S SDL -B SDL/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" \
+            -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+          cmake --build SDL/build && cmake --install SDL/build
+          git clone --depth 1 --branch "$SDL_TTF_TAG" https://github.com/libsdl-org/SDL_ttf.git
+          cmake -S SDL_ttf -B SDL_ttf/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/sdl" \
+            -DCMAKE_PREFIX_PATH="$HOME/sdl" -DSDLTTF_VENDORED=OFF -DSDLTTF_SAMPLES=OFF -DSDLTTF_PLUTOSVG=OFF
+          cmake --build SDL_ttf/build && cmake --install SDL_ttf/build
+      - name: Build AXTUI Desktop
+        run: |
+          # The build tree's rpath lets ldd find SDL in ~/sdl; axtui-dist then copies it into lib/.
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/sdl" \
+            -DAXTUI_BUILD_LIBRARY=OFF -DAXTUI_BUILD_TESTS=OFF
+          cmake --build build
+      - name: Lay out and check
+        run: |
+          build/bin/axtui-dist build/bin dist/axtui
+          .github/release/check.sh dist/axtui "${{ github.ref_name }}"
+          tar -C dist -czf axtui-linux-${{ matrix.arch }}.tar.gz axtui
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axtui-linux-${{ matrix.arch }}
+          path: axtui-linux-${{ matrix.arch }}.tar.gz
+
+  windows:
+    if: github.event_name != 'release'
+    runs-on: windows-2025
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\.vcpkg-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Set up vcpkg
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg "$env:RUNNER_TEMP\vcpkg"
+          & "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat" -disableMetrics
+          New-Item -ItemType Directory -Force "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
+      - uses: actions/cache@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-windows-
+      - name: Build AXTUI Desktop
+        shell: pwsh
+        run: |
+          cmake -S . -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:RUNNER_TEMP\vcpkg\scripts\buildsystems\vcpkg.cmake" `
+            -DAXTUI_BUILD_TESTS=OFF
+          cmake --build build --config Release
+      - name: Lay out and check
+        shell: pwsh
+        run: |
+          $bin = if (Test-Path build/bin/Release/axtui.exe) { "build/bin/Release" } else { "build/bin" }
+          & "$bin/axtui-dist.exe" $bin dist/axtui
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $version = (& dist/axtui/bin/axtui.exe --version).Trim()
+          Write-Output $version
+          $ref = "${{ github.ref_name }}"
+          if ($ref.StartsWith("v") -and $version -ne "axtui $($ref.Substring(1))") {
+            Write-Error "the tag is $ref but the build says '$version': change project(VERSION) in CMakeLists.txt"
+            exit 1
+          }
+          Compress-Archive -Path dist/axtui -DestinationPath axtui-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: axtui-windows-x86_64
+          path: axtui-windows-x86_64.zip
+
+  # A draft release, only for tags: nothing is public until someone publishes it.
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd out
+          sha256sum axtui-* > SHA256SUMS
+          ../.github/release/formula.sh "${TAG#v}" SHA256SUMS > axtui.rb
+          # The changelog's section for this version, if it has one, is the release notes.
+          awk -v v="${TAG#v}" '$0 ~ "^## \\[?" v "[] ]" {on=1; next} /^## / && on {exit} on' ../CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "AXTUI Desktop $TAG" > notes.md
+          gh release create "$TAG" --draft --verify-tag --title "AXTUI $TAG" --notes-file notes.md \
+            axtui-* SHA256SUMS axtui.rb
+
+  # After the draft is published: put its formula in the Homebrew tap.
+  homebrew:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Update govijr/homebrew-tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No HOMEBREW_TAP_TOKEN secret: copy axtui.rb from the release to Formula/axtui.rb in govijr/homebrew-tap"
+            exit 0
+          fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern axtui.rb
+          gh repo clone govijr/homebrew-tap tap -- --depth 1
+          mkdir -p tap/Formula && cp axtui.rb tap/Formula/axtui.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/axtui.rb
+          git diff --cached --quiet && exit 0
+          git commit -m "axtui ${TAG#v}"
+          git push
