@@ -81,6 +81,11 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 300
+      - name: Runs on old processors
+        run: |
+          # A processor from 2008. Anything built for this machine's own would stop with "illegal instruction".
+          sudo apt-get install -y qemu-user
+          for t in selection session; do qemu-x86_64 -cpu Nehalem build/bin/tuitron_host_${t}_test; done
       - name: Release layout
         run: build/bin/tuitron-dist build/bin "$RUNNER_TEMP/dist/tuitron" && .github/release/check.sh "$RUNNER_TEMP/dist/tuitron" none
       - uses: actions/upload-artifact@v4

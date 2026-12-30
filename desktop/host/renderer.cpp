@@ -15,9 +15,7 @@ std::vector<std::string> default_fonts() {
 #elif defined(_WIN32)
   return {"C:\\Windows\\Fonts\\consola.ttf", "C:\\Windows\\Fonts\\cour.ttf"};
 #else
-  return {"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
-          "/usr/share/fonts/dejavu-sans-mono-fonts/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
-          "/usr/share/fonts/noto/NotoSansMono-Regular.ttf", "/usr/share/fonts/liberation/LiberationMono-Regular.ttf"};
+  return monospace_fonts();
 #endif
 }
 
@@ -102,7 +100,7 @@ bool Renderer::set_scale(float pixels_per_point, std::string& error) {
       break;
     }
   if (path.empty()) {
-    error = font_.path.empty() ? "no monospace font found; pass --font" : "font not found: " + font_.path;
+    error = font_.path.empty() ? "no monospace font is installed. Install one, or name one with window.font" : "font not found: " + font_.path;
     return false;
   }
 

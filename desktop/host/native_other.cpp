@@ -37,7 +37,6 @@ void show_app(SDL_Window* window) {
 }
 void hide_app(SDL_Window* window) { SDL_HideWindow(window); }
 bool other_window_open(SDL_Window*) { return false; }
-std::string font_file_for(char32_t) { return ""; }
 
 namespace {
 std::function<bool(float, float)> g_draggable;

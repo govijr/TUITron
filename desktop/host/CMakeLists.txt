@@ -12,7 +12,7 @@ if(APPLE)
 elseif(WIN32)
   list(APPEND sources native_win.cpp)
 else()
-  list(APPEND sources native_other.cpp)
+  list(APPEND sources native_other.cpp fonts_linux.cpp)
 endif()
 
 add_executable(tuitron-host ${sources})
@@ -21,6 +21,9 @@ target_include_directories(tuitron-host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../.
 target_link_libraries(tuitron-host PRIVATE tuitron_config tuitron_update ghostty-vt-static SDL3_ttf::SDL3_ttf SDL3::SDL3)
 if(UNIX AND NOT APPLE)
   target_link_libraries(tuitron-host PRIVATE util)  # forkpty
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(TUITRON_FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
+  target_link_libraries(tuitron-host PRIVATE PkgConfig::TUITRON_FONTCONFIG)
 endif()
 if(APPLE)
   target_link_libraries(tuitron-host PRIVATE "-framework Cocoa" "-framework Carbon" "-framework CoreText" "-framework UserNotifications")

@@ -32,6 +32,11 @@ set(TUITRON_GHOSTTY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/ghostty")
 if(EXISTS "${TUITRON_GHOSTTY_DIR}/CMakeLists.txt" AND NOT DEFINED FETCHCONTENT_SOURCE_DIR_GHOSTTY)
   set(FETCHCONTENT_SOURCE_DIR_GHOSTTY "${TUITRON_GHOSTTY_DIR}")
 endif()
+# Zig compiles for the very processor it runs on unless told otherwise, and what's built here goes into apps for other
+# people's computers. (-Dtarget, which the macOS releases pass, means any processor too.)
+if(NOT GHOSTTY_ZIG_BUILD_FLAGS MATCHES "-D(cpu|target)=")
+  set(GHOSTTY_ZIG_BUILD_FLAGS "${GHOSTTY_ZIG_BUILD_FLAGS};-Dcpu=baseline" CACHE STRING "Additional flags to pass to zig build" FORCE)
+endif()
 FetchContent_Declare(ghostty
   GIT_REPOSITORY https://github.com/ghostty-org/ghostty.git
   GIT_TAG vt-1.1.0

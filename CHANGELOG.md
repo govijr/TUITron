@@ -28,6 +28,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - The window's title and buttons could be the same colour as the app's background. They now suit it.
+- Linux and Windows builds only ran on processors like the one that made them. They now run on any.
+- Linux: apps didn't open on distributions that keep fonts elsewhere than Ubuntu does. Fonts, and symbols they lack, now
+  come from Fontconfig.
 - Windows: apps didn't start on PCs without the Visual C++ runtime. It's now in them.
 - Windows: names and paths with letters outside English came out garbled.
 - Windows: the window never noticed that its program had ended; tools installed as `.cmd` files (npm's) couldn't be started;

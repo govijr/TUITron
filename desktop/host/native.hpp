@@ -103,7 +103,12 @@ TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float band, std:
 void set_window_dark(SDL_Window* window, bool dark);
 
 // The file of an installed font that has a glyph for `c`, for characters the terminal's fonts don't have (symbols,
-// scripts, Nerd Font icons). Empty if none is found, or where the OS can't say (only macOS asks it so far).
+// scripts, Nerd Font icons). Empty if none is found, or where the OS can't say (Windows isn't asked yet).
 std::string font_file_for(char32_t c);
+
+#if !defined(__APPLE__) && !defined(_WIN32)
+// Linux: the files of the system's monospace fonts, the user's choice first.
+std::vector<std::string> monospace_fonts();
+#endif
 
 }  // namespace tuihost

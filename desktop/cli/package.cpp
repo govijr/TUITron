@@ -258,7 +258,7 @@ class Elf {
     }
     if (!needs_rpath) return true;
     if (!have("patchelf")) {
-      error = "patchelf is needed to bundle libraries on Linux (apt install patchelf)";
+      error = "patchelf is needed to bundle libraries on Linux (it's the package patchelf)";
       return false;
     }
     if (!run("patchelf --set-rpath " + quote(relative_from(binary, lib_dir_, "$ORIGIN")) + " " + quote(binary.string()), &out)) {
