@@ -23,6 +23,7 @@ SHOTS = pathlib.Path(sys.argv[2])
 SHOTS.mkdir(parents=True, exist_ok=True)
 NAME, FILE, ID = "Café Timer", "Café-Timer", "dev.tuitron.test.setup"
 user32 = ctypes.WinDLL("user32")
+user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 failures = 0
 
 
@@ -142,10 +143,18 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             app.kill()
         check((home / "app" / "version.txt").read_text() == "1.3.0", "leaving the new one's files")
         app = subprocess.Popen([str(installed)])
-        check(wait(lambda: window(app)), "the new version opens")
-        app.terminate()
-        app.wait(10)
-        time.sleep(1)
+        opened = wait(lambda: window(app))
+        check(opened, "the new version opens")
+        # Quit it as Windows does at sign-out. Killed, it would leave its program running for a moment, in the folder
+        # that's about to be deleted.
+        if opened:
+            user32.PostMessageW(opened[0], 0x0016, 1, 0)  # WM_ENDSESSION
+        try:
+            app.wait(15)
+            check(True, "and quits when asked")
+        except subprocess.TimeoutExpired:
+            check(False, "and quits when asked")
+            app.kill()
         run(remover, *quiet)
         check(wait(lambda: not home.exists() and not uninstall_key()), "it uninstalls: " + (str(list(home.rglob("*"))) if home.exists() else "nothing left"))
         check(not (menu / f"{NAME}.lnk").exists() and not (menu / "Startup" / f"{NAME}.lnk").exists(), "shortcuts and all")
