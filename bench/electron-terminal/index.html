@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=node_modules/@xterm/xterm/css/xterm.css><style>html,body{margin:0;height:100%;background:#16161a;overflow:hidden}#t{position:absolute;inset:32px 8px 6px}</style><div id=t></div><script>
+const { Terminal } = require('@xterm/xterm'), { FitAddon } = require('@xterm/addon-fit'), { WebglAddon } = require('@xterm/addon-webgl'), { ipcRenderer } = require('electron')
+const t = new Terminal({ fontFamily: 'Menlo', fontSize: 13, theme: { background: '#16161a', foreground: '#e6e6e6' }, scrollback: 1000 }), f = new FitAddon(); t.loadAddon(f); t.open(document.getElementById('t')); t.loadAddon(new WebglAddon()); f.fit()
+ipcRenderer.on('data', (_, d) => t.write(d)); t.onData((d) => ipcRenderer.send('input', d)); ipcRenderer.send('ready', { cols: t.cols, rows: t.rows }); t.focus()
+</script>

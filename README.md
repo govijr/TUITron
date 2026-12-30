@@ -1,12 +1,14 @@
 # TUItron
 
-**Ship terminal apps as real desktop apps, from any language, in a few megabytes.**
+**Desktop & terminal apps, without Electron.** Ship any TUI as a real desktop app, from any language, in a few megabytes.
+
+**[Documentation](https://tuitron-docs.vercel.app)** · [29× smaller than Electron](bench/README.md)
 
 TUItron has two parts that work together or on their own:
 
 | | |
 |---|---|
-| **[TUItron Desktop](docs/desktop.md)** (`tuitron`, `tuitron-host`) | Packages any terminal UI program (Python, Go, Rust, Node, C++…) as a signed desktop app with its own window, no terminal app needed. Builds `.app`/`.dmg` with signing and notarization on macOS, AppImages on Linux and zips on Windows. Built on [libghostty-vt](https://github.com/ghostty-org/ghostty) and SDL3. |
+| **[TUItron Desktop](docs/desktop.md)** (`tuitron`, `tuitron-host`) | Packages any terminal UI program (Python, Go, Rust, Node, C++…) as a signed desktop app with its own window, no terminal app needed. Builds `.app`/`.dmg` with signing and notarization on macOS, AppImages on Linux and installers on Windows. Built on [libghostty-vt](https://github.com/ghostty-org/ghostty) and SDL3. |
 | **[The library](docs/library.md)** (`libtuitron`) | A small C++20 library for terminal apps drawn with real pixels: layout, text set with real fonts, controls, charts, images and animation, sent through the kitty graphics protocol. No Node, React or Rust. |
 
 The packaged gallery app is about 11 MB, and `hello` is 155 KB.
@@ -99,6 +101,8 @@ desktop/             TUItron Desktop (cross-platform)
   host/                tuitron-host: the window (SDL3, SDL3_ttf, libghostty-vt, PTY)
   cli/                 tuitron: init, run, check, build, package, notarize
 clients/             the native API for Python, Node, Go and Rust
+bench/               TUItron and Electron, compared
+site/                the documentation site
 examples/<name>/     example apps, each with its own README and tests/
 tests/               the library's tests, and a fake kitty-graphics terminal that checks what apps send
 cmake/               shared build settings and tuitron_bundle()
