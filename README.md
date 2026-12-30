@@ -11,8 +11,9 @@ AXTUI has two parts that work together or on their own:
 
 The packaged gallery app is about 11 MB, and `hello` is 155 KB.
 
-> **Status: early.** Everything has been built and tested on macOS. CI builds and tests AXTUI Desktop on Linux and
-> Windows, and the library on Linux, but neither has been tried by hand there yet. The library doesn't run on Windows.
+> **Status: early.** macOS is where it's used and tested most. Windows is a beta: CI runs real programs in real windows
+> there, with the tray, native API and agents, but it has had little use by hand, apps don't update themselves, and the
+> library and drawing mode don't run. Linux is built and tested in CI, and hasn't been tried by hand.
 
 ## Install
 
@@ -72,7 +73,7 @@ int main() {
 
 ## More than a window
 
-- **[In the menu bar](docs/desktop.md#in-the-menu-bar)**: `mode = "menubar"` turns any TUI into a dropdown with a global shortcut.
+- **[In the menu bar](docs/desktop.md#in-the-menu-bar)**: `mode = "menubar"` turns any TUI into a dropdown with a global shortcut (macOS, and the tray on Windows).
 - **[Native API](docs/native-api.md)**: menus, file dialogs, settings, badges and notifications for programs in Python,
   Node, Go, Rust or anything else. The same program still runs in any terminal.
 - **[Agents](docs/agents.md)**: AI agents can use the app through MCP, if you turn it on and the user agrees.

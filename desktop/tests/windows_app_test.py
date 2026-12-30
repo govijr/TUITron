@@ -157,6 +157,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     threading.Thread(target=answer, args=(app, 100, 100)).start()
     screen = agent.tool("read_screen")
     check("Hello from a TUI: █▓░ café" in screen, "an agent that's allowed reads the screen: " + screen)
+    check("Window title: Windowed\n70 columns, 18 rows" in screen, "the title and size are the config's, with a menu too")
     shot("window")
     screen = agent.tool("type_text", text="grüße\n")
     check("you said grüße" in screen, "and types: " + screen)

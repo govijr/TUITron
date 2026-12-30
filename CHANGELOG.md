@@ -14,7 +14,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
   user agrees. `axtui mcp`, or a built app with `--mcp`, is the server.
 - `axtui build` and `axtui package` warn when an app runs something that isn't inside it, such as Python or Node.
 
+- Windows: the tray (`mode = "menubar"`), global shortcuts, the native API and agents, over named pipes only the user can
+  open. CI drives the real window there.
+
 ### Fixed
+- Windows: the window never noticed that its program had ended; tools installed as `.cmd` files (npm's) couldn't be started;
+  opening an app also opened a console; and the title was the program's path.
 - `axtui init python3 -m myapp` failed with "unknown option -m". Everything after the program is now passed to it, and
   a command that uses files in the project's folder is started there. So options for `init` go before the program.
 - A program that failed closed its window at once. The window now stays open with its last output and the exit code.

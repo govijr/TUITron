@@ -3,8 +3,8 @@
 `axtui` packages any terminal UI program (AXTUI or not, in any language) as a desktop app that opens in its own window,
 with no terminal app. `axtui-host` is what runs inside the app: it uses
 [libghostty-vt](https://github.com/ghostty-org/ghostty) (pinned to `vt-1.1.0`) as the terminal, SDL3 for the window and
-input, and SDL3_ttf for text. It draws kitty graphics, so AXTUI apps work in it. Both are written for macOS, Linux and
-Windows, but so far only macOS has been built and run; the Windows ConPTY code is untested.
+input, and SDL3_ttf for text. It draws kitty graphics, so AXTUI apps work in it. macOS is the one used every day; Linux and
+Windows are tested in CI, on Windows with a real window, but have had little use by hand.
 
 ```
 brew install zig sdl3 sdl3_ttf          # zig 0.17.x builds libghostty-vt
@@ -107,12 +107,13 @@ removes the window's frame (drag the blank first row to move it).
 ## In the menu bar
 
 `mode = "menubar"` makes the app a dropdown under an icon in the menu bar, with no Dock icon. It needs no change to the
-program. macOS only so far; elsewhere the app opens a window.
+program. On Windows it's the notification area (the tray), with no taskbar button. Windows puts new icons in
+the overflow behind the ^ until the user drags them out. On Linux the app opens a window.
 
 ```toml
 [window]
 mode = "menubar"
-hotkey = "cmd+shift+g"          # optional: shows and hides it from any app
+hotkey = "ctrl+alt+g"           # optional: shows and hides it from any app
 menubar_icon = "menubar.png"    # optional: black on clear, about 36x36; the default is a terminal symbol
 ```
 
@@ -180,8 +181,8 @@ Apps can update themselves from a feed you host: add an `[update]` section, then
 ## In the window
 
 On macOS the app has a menu bar of its own: the app menu (About, Hide, Quit), Edit (Copy, Paste, Select All, plus the
-system's Dictation and Emoji & Symbols), View (zoom and full screen) and Window. Linux and Windows have no menu bar
-yet; the same commands are on Ctrl+Shift with the letter.
+system's Dictation and Emoji & Symbols), View (zoom and full screen) and Window. Linux and Windows have none of
+their own, only what [programs add](native-api.md) on Windows; the same commands are on Ctrl+Shift with the letter.
 
 | | macOS | Linux, Windows |
 |---|---|---|
@@ -200,7 +201,7 @@ yet; the same commands are on Ctrl+Shift with the letter.
 - **Dropping files** onto the window types their paths, quoted for a shell, as terminals do.
 - **From the program:** desktop notifications (OSC 9 and OSC 777) show through the Notification Center while the app
   isn't in front; macOS asks the user once whether the app may notify. They need a bundled app (`axtui build`) and
-  aren't shown on Linux and Windows yet. Programs can write text to the clipboard (OSC 52) but never read it. The bell
+  aren't shown on Linux yet. Programs can write text to the clipboard (OSC 52) but never read it. The bell
   bounces the Dock icon (flashes the taskbar elsewhere) when the window is in the background.
 - **Drawing its own pixels:** a program can skip the terminal and draw straight into the window, with input as events
   ([drawing mode](drawing-mode.md)). Apps made with the AXTUI library do this by themselves. In drawing mode, Paste

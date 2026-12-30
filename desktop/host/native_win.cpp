@@ -425,10 +425,14 @@ bool ask_permission(SDL_Window* window, const std::string& title, const std::str
   c.pButtons = buttons;
   c.cButtons = 2;
   c.nDefaultButton = IDCANCEL;
-  c.pfCallback = [](HWND w, UINT what, WPARAM wp, LPARAM, LONG_PTR) -> HRESULT {
-    // Allow can't be chosen at once, so a key or click meant for what was there before doesn't land on it.
+  c.lpCallbackData = static_cast<LONG_PTR>(GetTickCount64());
+  c.pfCallback = [](HWND w, UINT what, WPARAM wp, LPARAM, LONG_PTR opened) -> HRESULT {
+    // Allow can't be chosen at once, so a key or click meant for what was there before doesn't land on it. Looking
+    // disabled isn't enough: another program's message can press a disabled button.
+    const bool early = GetTickCount64() - static_cast<ULONGLONG>(opened) < 1000;
+    if (what == TDN_BUTTON_CLICKED && wp == kAllow && early) return S_FALSE;
     if (what == TDN_CREATED) SendMessageW(w, TDM_ENABLE_BUTTON, kAllow, FALSE), SetForegroundWindow(w);
-    if (what == TDN_TIMER && wp >= 1000) SendMessageW(w, TDM_ENABLE_BUTTON, kAllow, TRUE);
+    if (what == TDN_TIMER && !early) SendMessageW(w, TDM_ENABLE_BUTTON, kAllow, TRUE);
     return S_OK;
   };
   int chosen = IDCANCEL;
@@ -447,8 +451,16 @@ void set_menus(const Value& message) {
   static bool hooked = false;
   if (!hooked) hooked = SetWindowSubclass(g_window, window_proc, 1, 0);
   HMENU before = GetMenu(g_window);
+  RECT was, now, frame;
+  GetClientRect(g_window, &was);
   SetMenu(g_window, build_menus(true));
   if (before) DestroyMenu(before);
+  // The menu bar takes its room from the program's: make the window taller by as much, and back when it goes.
+  GetClientRect(g_window, &now);
+  if (now.bottom != was.bottom && !IsZoomed(g_window) && !IsIconic(g_window)) {
+    GetWindowRect(g_window, &frame);
+    SetWindowPos(g_window, nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top + was.bottom - now.bottom, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+  }
 }
 
 void set_badge(const std::string& text) {

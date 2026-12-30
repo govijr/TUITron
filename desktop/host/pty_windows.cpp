@@ -171,6 +171,9 @@ std::unique_ptr<Pty> Pty::spawn(const SpawnOptions& o, std::string& error) {
   for (const auto& name : o.unset_env) SetEnvironmentVariableW(widen(name).c_str(), nullptr);
   for (const auto& [k, v] : o.env) SetEnvironmentVariableW(widen(k).c_str(), widen(v).c_str());
 
+  std::wstring title = widen(o.title);  // without one it's the path of the program's file
+  if (!title.empty()) si.StartupInfo.lpTitle = title.data();
+
   // After the environment, whose PATH is the one to look in.
   const std::wstring cwd = widen(o.cwd);
   std::wstring cmd = quote(find_program(widen(o.argv[0]), cwd));

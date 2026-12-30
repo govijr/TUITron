@@ -21,14 +21,17 @@ There are small clients to copy into a project. Outside AXTUI Desktop, their cal
 | Go | [`clients/go`](../clients/go/native.go), standard library only |
 | Rust | [`clients/rust`](../clients/rust/src/lib.rs), needs `serde_json` |
 
-[`demos/native`](../demos/native/timer.py) is a focus timer that uses all of it. Not on Windows yet. On Linux only
-`dialog`, `window`, `copy` and `title` do something so far. Apps made with the AXTUI library use the same socket for drawing,
+[`demos/native`](../demos/native/timer.py) is a focus timer that uses all of it (on macOS and Linux: it reads keys
+the Unix way). On Linux only `dialog`, `window`, `copy` and `title` do something so far. Apps made with the AXTUI library use the same socket for drawing,
 and the library has no calls for these messages yet.
 
 ## Connecting
 
 It uses the same socket as [drawing mode](drawing-mode.md#connecting): file descriptor 3, named in `AXTUI_DIRECT`, with one
 JSON object on each line. `"draw":false` says the program keeps its terminal.
+
+On Windows `AXTUI_DIRECT` starts with `\\.\pipe\` and names a pair of pipes: open that name with `-out` after it to read, and
+with `-in` to write, both before sending `hello`. Ordinary blocking files will do.
 
 ```
 → {"t":"hello","version":1,"draw":false}
@@ -37,6 +40,14 @@ JSON object on each line. `"draw":false` says the program keeps its terminal.
 
 `features` lists the messages that do something in this window. Programs that draw their own pixels can send them too.
 Everything a program added goes when it exits, closes the socket or sends `{"t":"end"}`.
+
+## On Windows
+
+- Cmd in a shortcut is Ctrl+Shift, as for the window's own shortcuts, and Cmd+Shift is Ctrl+Alt+Shift.
+- The badge and progress are on the taskbar button. In the tray they're in the icon's tooltip, and the program's menus are in
+  its right-click menu.
+- Notifications have no buttons: only a click on the whole notification (`default`) comes back.
+- Settings are in the tray icon's menu, or Ctrl+Shift+comma.
 
 ## Messages
 

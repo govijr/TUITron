@@ -20,6 +20,7 @@ struct SpawnOptions {
   std::vector<std::string> argv;                             // argv[0] is the program
   std::vector<std::pair<std::string, std::string>> env;      // set in the child
   std::vector<std::string> unset_env;                        // removed in the child
+  std::string title;                                         // Windows: what the console calls itself until the program says
   std::string cwd;                                           // empty: inherit
   PtySize size;
   // POSIX: a descriptor the program gets as fd 3 (drawing mode's socket), or -1. Ignored on Windows.

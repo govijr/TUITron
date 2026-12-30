@@ -267,6 +267,7 @@ SpawnOptions spawn_options(const Options& o) {
   SpawnOptions s;
   s.argv = o.argv;
   s.cwd = o.cwd;
+  s.title = o.title;
   if (o.shell_env) {
     // Apps opened from the Dock get a minimal environment (PATH=/usr/bin:/bin:...). Take the one
     // the user's shell would set up, so installed tools are found.
