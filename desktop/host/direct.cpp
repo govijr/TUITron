@@ -110,9 +110,17 @@ std::vector<Value> Direct::pump(bool& changed) {
     if (!axtui::wire::parse(line, m) || m.kind != Value::Kind::Object) continue;  // not ours to fix: skip it
     const std::string t = m.type();
     if (t == "hello") {
-      if (!active_ && m.num("version") >= 1) {
+      if (m.num("version") < 1) continue;
+      auto welcome = Value::message("hello").set("version", kVersion);
+      auto features = Value::array();
+      for (const auto& f : features_) features.items.emplace_back(f);
+      welcome.set("features", std::move(features));
+      if (!m.flag("draw", true)) {
+        native_ = true;
+        send(welcome);
+      } else if (!active_) {
         active_ = changed = true;
-        send(Value::message("hello").set("version", kVersion));
+        send(welcome);
         // A fresh surface for the program, even if the window hasn't changed.
         const Metrics m2 = metrics_;
         metrics_ = {};
@@ -121,15 +129,17 @@ std::vector<Value> Direct::pump(bool& changed) {
     } else if (t == "end") {
       // The program is done drawing, but the socket stays open (a shell started it, say): the
       // terminal shows again, and a later hello, from it or another program, starts over.
+      native_ = false;
       if (active_) {
         active_ = false, changed = true;
         drop_surface();
         metrics_.width = 0;  // the next hello gets a fresh surface
       }
-    } else if (active_) {
+    } else if (connected()) {
       out.push_back(std::move(m));
     }
   }
+  if (closed_) native_ = false;
   if (closed_ && active_) {
     active_ = false, changed = true;
     drop_surface();

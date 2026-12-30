@@ -48,6 +48,10 @@ class Direct {
 
   // True once the program has said hello and is still connected.
   bool active() const { return active_; }
+  // Also true for a program that said hello only to use the native API (docs/native-api.md), and keeps its terminal.
+  bool connected() const { return active_ || native_; }
+  // The messages this window acts on, told to the program in its hello.
+  void set_features(std::vector<std::string> names) { features_ = std::move(names); }
 
   // Main thread. Handles what arrived; returns the messages the window acts on (present, title,
   // caret, copy, notify). Sets `changed` if drawing mode started or ended.
@@ -76,7 +80,8 @@ class Direct {
   std::mutex mu_;
   std::string inbox_;
   std::atomic<bool> closed_{false};
-  bool active_ = false;
+  bool active_ = false, native_ = false;
+  std::vector<std::string> features_;
   axtui::wire::Lines lines_;
   std::string outbox_;
   std::string dir_;

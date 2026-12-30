@@ -1,0 +1,21 @@
+# A focus timer in the menu bar, with menus, settings, notifications and a save dialog, open to agents.
+# axtui run --config demos/native/axtui.toml
+
+[app]
+name = "Focus"
+id = "dev.axtui.demo.focus"
+version = "0.1.0"
+command = ["python3", "timer.py"]
+cwd = "."
+shell_env = true
+
+[window]
+mode = "menubar"
+hotkey = "ctrl+alt+cmd+f"
+size = "56x16"
+font_size = 14
+background = "1c1917"
+foreground = "e7e5e4"
+
+[agent]
+enabled = true   # the user is asked before one gets in

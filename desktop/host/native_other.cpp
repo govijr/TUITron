@@ -4,6 +4,38 @@
 namespace axhost {
 void install_menu(const std::string&, MenuHooks) {}
 bool notify(const std::string&, const std::string&) { return false; }
+bool notify(const axtui::wire::Value&) { return false; }
+bool ask_permission(SDL_Window* window, const std::string& title, const std::string& text) {
+  const SDL_MessageBoxButtonData buttons[] = {
+      {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Don't Allow"},
+      {0, 1, "Allow"},
+  };
+  SDL_MessageBoxData box{};
+  box.flags = SDL_MESSAGEBOX_WARNING;
+  box.window = window;
+  box.title = title.c_str();
+  box.message = text.c_str();
+  box.numbuttons = 2;
+  box.buttons = buttons;
+  int chosen = 0;
+  return SDL_ShowMessageBox(&box, &chosen) && chosen == 1;
+}
+void set_reply(Reply) {}
+std::vector<std::string> native_features() { return {"dialog", "window", "copy", "title"}; }
+void set_menus(const axtui::wire::Value&) {}
+void set_badge(const std::string&) {}
+void set_progress(double) {}
+void set_settings(const axtui::wire::Value&) {}
+void open_settings() {}
+void clear_native() {}
+bool start_menubar(SDL_Window*, const std::string&, const std::string&) { return false; }
+bool register_hotkey(const KeyCombo&) { return false; }
+void show_app(SDL_Window* window) {
+  SDL_ShowWindow(window);
+  SDL_RaiseWindow(window);
+}
+void hide_app(SDL_Window* window) { SDL_HideWindow(window); }
+bool other_window_open(SDL_Window*) { return false; }
 std::string font_file_for(char32_t) { return ""; }
 
 namespace {

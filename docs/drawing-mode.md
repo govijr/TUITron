@@ -18,12 +18,13 @@ changed and the window uploads them. To compare, `AXTUI_NO_DIRECT=1` makes a lib
 ## Connecting
 
 The host starts every program with a socket already open on file descriptor 3 and `AXTUI_DIRECT=3` in its environment.
-A program that wants drawing mode sends `hello` on it. Until it does, the window shows the program's terminal as usual.
+A program that wants drawing mode sends `hello` on it. Until it does, the window shows the program's terminal as usual. (With `"draw":false` it keeps the terminal and uses only the
+[native API](native-api.md).)
 A program that doesn't want it can ignore both, or close fd 3.
 
 ```
 → {"t":"hello","version":1}
-← {"t":"hello","version":1}
+← {"t":"hello","version":1,"features":["menu",…]}
 ← {"t":"surface","generation":1,"path":"/…/surface-1","width":1600,"height":1024,"stride":6400,
    "cell_w":16,"cell_h":32,"scale":2,"background":"16161a","foreground":"e6e6e6"}
 ```

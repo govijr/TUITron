@@ -1,6 +1,8 @@
 #include "session.hpp"
 
+#include <csignal>
 #include <cstdio>
+#include <cstring>
 
 namespace axhost {
 
@@ -84,7 +86,7 @@ bool Session::pump() {
 }
 
 int Session::exit_code() {
-  if (exit_code_ < 0 && pty_) {
+  if (!exit_code_ && pty_) {
     // If the window closed first, the program is still running: end it, or the reader never stops.
     const bool ours = !eof_;
     if (ours) pty_->terminate();
@@ -92,7 +94,37 @@ int Session::exit_code() {
     exit_code_ = pty_->wait();
     if (ours) exit_code_ = 0;  // closing the window is a normal way to quit
   }
-  return exit_code_ < 0 ? 0 : exit_code_;
+  return exit_code_.value_or(0);
+}
+
+bool Session::failed(int code) {
+#if defined(_WIN32)
+  return code != 0 && static_cast<uint32_t>(code) != 0xC000013Au;  // STATUS_CONTROL_C_EXIT
+#else
+  return code != 0 && code != 128 + SIGHUP && code != 128 + SIGINT && code != 128 + SIGTERM;
+#endif
+}
+
+void Session::show_exit(const std::string& name) {
+  const int code = exit_code();
+  std::string how = "stopped with exit code " + std::to_string(code);
+#if defined(_WIN32)
+  if (code < 0) {
+    char hex[16];
+    std::snprintf(hex, sizeof hex, "0x%08X", static_cast<unsigned>(code));
+    how = std::string("crashed (") + hex + ")";
+  }
+#else
+  if (code > 128 && code < 128 + NSIG) how = std::string("crashed (") + strsignal(code - 128) + ")";
+#endif
+  // Reset the scroll region (which moves the cursor, so save it), mouse reporting, held drawing and the text style.
+  std::string out = "\x1b" "7\x1b[r\x1b" "8\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?2026l\x1b[0m\x1b[?25l";
+  // A program that died on the alternate screen may have left the cursor anywhere on it: write below everything.
+  GhosttyTerminalScreen screen = GHOSTTY_TERMINAL_SCREEN_PRIMARY;
+  ghostty_terminal_get(term_, GHOSTTY_TERMINAL_DATA_ACTIVE_SCREEN, &screen);
+  if (screen == GHOSTTY_TERMINAL_SCREEN_ALTERNATE) out += "\x1b[" + std::to_string(grid_.rows) + ";1H";
+  out += "\r\n\r\n\x1b[1m" + name + " " + how + ".\x1b[0m\r\nPress Return or Esc to close.";
+  ghostty_terminal_vt_write(term_, reinterpret_cast<const uint8_t*>(out.data()), out.size());
 }
 
 void Session::resize(Grid grid) {
@@ -113,6 +145,41 @@ std::string Session::title() const {
   GhosttyString s{};
   if (ghostty_terminal_get(term_, GHOSTTY_TERMINAL_DATA_TITLE, &s) != GHOSTTY_SUCCESS || !s.ptr) return {};
   return {reinterpret_cast<const char*>(s.ptr), s.len};
+}
+
+std::string Session::screen_text() const {
+  uint16_t cols = 0, rows = 0;
+  ghostty_terminal_get(term_, GHOSTTY_TERMINAL_DATA_COLS, &cols);
+  ghostty_terminal_get(term_, GHOSTTY_TERMINAL_DATA_ROWS, &rows);
+  GhosttyFormatter formatter = nullptr;
+  if (!cols || !rows || ghostty_formatter_terminal_new(nullptr, &formatter, term_) != GHOSTTY_SUCCESS) return {};
+  const GhosttyFormatterFormat plain = GHOSTTY_FORMATTER_FORMAT_PLAIN;
+  const bool yes = true, no = false;
+  ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_EMIT, &plain);
+  ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_UNWRAP, &no);
+  ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_TRIM, &yes);
+  // Row by row, so that empty ones count: a line's number is its row.
+  std::string out;
+  for (uint16_t y = 0; y < rows; ++y) {
+    GhosttyPoint a{}, b{};
+    a.tag = b.tag = GHOSTTY_POINT_TAG_ACTIVE;
+    a.value.coordinate.y = b.value.coordinate.y = y;
+    b.value.coordinate.x = static_cast<uint16_t>(cols - 1);
+    GhosttySelection row{};
+    if (ghostty_terminal_grid_ref(term_, a, &row.start) == GHOSTTY_SUCCESS && ghostty_terminal_grid_ref(term_, b, &row.end) == GHOSTTY_SUCCESS) {
+      ghostty_formatter_set(formatter, GHOSTTY_FORMATTER_OPT_SELECTION, &row);
+      uint8_t* buf = nullptr;
+      size_t len = 0;
+      if (ghostty_formatter_format_alloc(formatter, nullptr, &buf, &len) == GHOSTTY_SUCCESS && buf) {
+        for (size_t i = 0; i < len; ++i)
+          if (buf[i] != '\n' && buf[i] != '\r') out += static_cast<char>(buf[i]);
+        ghostty_free(nullptr, buf, len);
+      }
+    }
+    out += '\n';
+  }
+  ghostty_formatter_free(formatter);
+  return out;
 }
 
 // The terminal's answers to the program's questions (device status, kitty graphics replies...).

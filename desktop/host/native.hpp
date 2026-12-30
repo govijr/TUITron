@@ -7,6 +7,10 @@
 
 #include <functional>
 #include <string>
+#include <vector>
+
+#include "axtui/wire.hpp"
+#include "keys.hpp"
 
 namespace axhost {
 
@@ -22,6 +26,10 @@ enum class Command : int {
   ToggleFullscreen,
   Minimize,
   CheckForUpdates,
+  Settings,          // opens the settings window a program described
+  DisconnectAgents,
+  ClickedAway,       // a click outside the dropdown
+  Toggle,            // shows or hides the app: the menu bar icon and the global shortcut
 };
 
 struct MenuHooks {
@@ -30,10 +38,46 @@ struct MenuHooks {
   // Whether a command can be used right now (Copy needs a selection). Called on the main thread.
   std::function<bool(Command)> enabled;
   bool updates = false;  // the app menu offers Check for Updates…
+  bool agents = false;   // and Disconnect Agents
 };
 
 // Replaces SDL's default menu bar. Call after SDL_Init. Does nothing where there's no menu bar.
 void install_menu(const std::string& app_name, MenuHooks hooks);
+
+// ---- What programs ask for (docs/native-api.md) ----
+//
+// Each takes the program's own message. What the user does comes back through `reply`, on the main thread.
+
+using Reply = std::function<void(axtui::wire::Value)>;
+void set_reply(Reply reply);
+
+// Asks whether to let an agent in, and waits. Only a click on Allow is a yes: Return and Esc both mean no.
+bool ask_permission(SDL_Window* window, const std::string& title, const std::string& text);
+
+// The names of the messages that do something on this OS.
+std::vector<std::string> native_features();
+// The program's menus, put between View and Window. Replaces the ones before.
+void set_menus(const axtui::wire::Value& message);
+void set_badge(const std::string& text);
+void set_progress(double value);  // 0 to 1; less than 0 for none
+void set_settings(const axtui::wire::Value& message);
+void open_settings();
+// A notification that may have an id and buttons, whose clicks are replied.
+bool notify(const axtui::wire::Value& message);
+// The program has gone: takes away everything it added.
+void clear_native();
+
+// ---- Showing and hiding ----
+
+// Turns the window into a dropdown under an icon in the menu bar. False where that can't be done.
+bool start_menubar(SDL_Window* window, const std::string& app_name, const std::string& icon_file);
+// Calls Command::Toggle when pressed, whichever app is in front. False if the shortcut can't be had.
+bool register_hotkey(const KeyCombo& keys);
+// Shows the window in front (under its icon, in the menu bar), or hides it and goes back to the app before.
+void show_app(SDL_Window* window);
+void hide_app(SDL_Window* window);
+// Whether a window of the app's other than the main one is in use: a settings window, a dialog, an alert.
+bool other_window_open(SDL_Window* window);
 
 // Shows a desktop notification from the app, which the OS only shows while the app isn't in front.
 // The first time, macOS asks the user whether this app may notify. Needs a bundled app (axtui build);

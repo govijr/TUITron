@@ -1,8 +1,7 @@
-// macOS: the menu bar (the app, Edit, View and Window menus, with the standard shortcuts) and
-// notifications through the Notification Center.
+// macOS: the menu bar (the app, Edit, View and Window menus, with the standard shortcuts) the
+// title bar and fallback fonts. What programs add is in native_api_mac.mm.
 #import <Cocoa/Cocoa.h>
 #import <CoreText/CoreText.h>
-#import <UserNotifications/UserNotifications.h>
 
 #include <algorithm>
 #include <cmath>
@@ -13,19 +12,29 @@ namespace {
 axhost::MenuHooks g_hooks;
 }
 
+namespace axhost {
+// A command chosen anywhere in the native UI, for the main loop.
+void push_command(Command c) {
+  SDL_Event e;
+  SDL_zero(e);
+  e.type = g_hooks.event;
+  e.user.code = static_cast<Sint32>(c);
+  SDL_PushEvent(&e);
+}
+}  // namespace axhost
+
 @interface AxtuiMenuTarget : NSObject <NSMenuItemValidation>
 @end
 
 @implementation AxtuiMenuTarget
 - (void)perform:(NSMenuItem*)item {
-  SDL_Event e;
-  SDL_zero(e);
-  e.type = g_hooks.event;
-  e.user.code = static_cast<Sint32>(item.tag);
-  SDL_PushEvent(&e);
+  axhost::push_command(static_cast<axhost::Command>(item.tag));
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
-  return !g_hooks.enabled || g_hooks.enabled(static_cast<axhost::Command>(item.tag));
+  const auto c = static_cast<axhost::Command>(item.tag);
+  const bool on = !g_hooks.enabled || g_hooks.enabled(c);
+  if (c == axhost::Command::Settings) item.hidden = !on;  // most programs have none
+  return on;
 }
 @end
 
@@ -69,6 +78,8 @@ void install_menu(const std::string& app_name, MenuHooks hooks) {
     NSMenu* app = submenu(bar, name);
     standard(app, [@"About " stringByAppendingString:name], @selector(orderFrontStandardAboutPanel:), @"");
     if (g_hooks.updates) command(app, @"Check for Updates…", Command::CheckForUpdates, @"", 0);
+    command(app, @"Settings…", Command::Settings, @",");
+    if (g_hooks.agents) command(app, @"Disconnect Agents", Command::DisconnectAgents, @"", 0);
     [app addItem:[NSMenuItem separatorItem]];
     NSMenu* services = [[NSMenu alloc] initWithTitle:@"Services"];
     [app addItemWithTitle:@"Services" action:nil keyEquivalent:@""].submenu = services;
@@ -106,28 +117,6 @@ void install_menu(const std::string& app_name, MenuHooks hooks) {
     NSApp.mainMenu = bar;
     NSApp.windowsMenu = window;
     NSApp.helpMenu = help;
-  }
-}
-
-bool notify(const std::string& title, const std::string& body) {
-  @autoreleasepool {
-    // The Notification Center needs a bundle identifier: a plain axtui-host binary has none.
-    if (!NSBundle.mainBundle.bundleIdentifier) return false;
-    NSString* t = [NSString stringWithUTF8String:title.c_str()];
-    NSString* b = [NSString stringWithUTF8String:body.c_str()];
-    if (!b) return false;
-    UNMutableNotificationContent* content = [[UNMutableNotificationContent alloc] init];
-    content.title = t.length ? t : (NSString*)([NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleName"] ?: @"");
-    content.body = b;
-    content.sound = UNNotificationSound.defaultSound;
-    UNNotificationRequest* request = [UNNotificationRequest requestWithIdentifier:[NSUUID UUID].UUIDString content:content trigger:nil];
-    UNUserNotificationCenter* center = UNUserNotificationCenter.currentNotificationCenter;
-    // Asking again after the user has answered returns their answer without showing anything.
-    [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-                          completionHandler:^(BOOL granted, NSError*) {
-                            if (granted) [center addNotificationRequest:request withCompletionHandler:nil];
-                          }];
-    return true;
   }
 }
 

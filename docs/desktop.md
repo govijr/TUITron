@@ -59,9 +59,27 @@ category = "public.app-category.developer-tools"
 
 A built app holds the host (renamed after the app), the program and its files under `app/`, a copy of the config with
 paths relative to it, and every shared library the host and a native program need that the OS doesn't provide (SDL,
-FreeType, HarfBuzz and theirs), relinked by relative paths. So it runs on machines without Homebrew or any packages.
+FreeType, HarfBuzz and theirs), relinked by relative paths. So with a program that's bundled (`exec`), it runs on machines without Homebrew or any
+packages.
 On macOS that's `Name.app/Contents/{MacOS,Resources,Frameworks}`; on Linux the libraries go in `lib/` (needs
 `patchelf`), and on Windows the DLLs beside `axtui-host` are copied.
+
+The oldest macOS an app runs on is `minimum_system_version`, or the newest one any program or library in it was built
+for, if that's later; `axtui build` says so when it is. The `axtui` from a release is built for macOS 12. One built from
+source with Homebrew's SDL makes apps for your version of macOS and later.
+
+## Bundling your program
+
+`exec` puts one file in the app. `command` puts nothing in: the app runs what's installed, so it only works on machines
+that have it, and `axtui build` warns about that. The same goes for an `exec` that's a script needing Python or Node.
+To share an app, make the program a single file first and point `exec` at it:
+
+| Written in | Make one file with |
+|---|---|
+| Go, Rust, C++ | the normal build |
+| Python | [PyInstaller](https://pyinstaller.org): `pyinstaller --onefile` |
+| Node, Bun | [Bun](https://bun.sh/docs/bundler/executables): `bun build --compile` |
+| Deno | [`deno compile`](https://docs.deno.com/runtime/reference/cli/compile/) |
 
 ## Title bar
 
@@ -85,6 +103,27 @@ empty, as Claude Code's is.
 
 The styles are macOS only for now. On Linux and Windows `transparent` and `inline` keep the system's bar, and `none`
 removes the window's frame (drag the blank first row to move it).
+
+## In the menu bar
+
+`mode = "menubar"` makes the app a dropdown under an icon in the menu bar, with no Dock icon. It needs no change to the
+program. macOS only so far; elsewhere the app opens a window.
+
+```toml
+[window]
+mode = "menubar"
+hotkey = "cmd+shift+g"          # optional: shows and hides it from any app
+menubar_icon = "menubar.png"    # optional: black on clear, about 36x36; the default is a terminal symbol
+```
+
+Clicking the icon, the shortcut, or a click in another app hides it, and the program keeps running. When the program quits
+(`q` in most TUIs), the app stays in the menu bar and opening it starts the program again. Right-click the icon for Quit.
+`hotkey` works for ordinary windows too.
+
+## Native features and agents
+
+Programs can add menus, file dialogs, settings, badges and notifications: see [the native API](native-api.md). AI agents
+can use the app, if you turn that on and the user agrees: see [agents](agents.md).
 
 ## Sharing it
 
@@ -166,6 +205,8 @@ yet; the same commands are on Ctrl+Shift with the letter.
 - **Drawing its own pixels:** a program can skip the terminal and draw straight into the window, with input as events
   ([drawing mode](drawing-mode.md)). Apps made with the AXTUI library do this by themselves. In drawing mode, Paste
   and dropped files reach the program as paste events, and the window has no text selection of its own.
+- **When the program fails:** if it exits with an error or crashes, the window stays open with its last output and the
+  exit code, so it can be read and copied. Return or Esc closes it. A normal exit, or Ctrl-C, closes the window.
 - **Quitting:** closing the window, Quit, or SIGTERM, SIGHUP or SIGINT to the host ends the program too.
 
 `axtui-host --help` lists the host's own flags, which override the config. `AXTUI_HOST_LOG=path` logs input events and

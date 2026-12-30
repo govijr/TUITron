@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -55,6 +56,12 @@ class Session {
   bool finished() const { return eof_ && inbox_empty(); }
   int exit_code();
 
+  // True if an exit code means the program failed, rather than quit or was told to (Ctrl-C, a hangup).
+  static bool failed(int code);
+  // Once finished: writes under the program's last output how it ended, and turns off what it left on
+  // (mouse reporting, a scroll region...), so the output can be read, scrolled and copied.
+  void show_exit(const std::string& name);
+
   void resize(Grid grid);
   const Grid& grid() const { return grid_; }
 
@@ -68,6 +75,8 @@ class Session {
 
   GhosttyTerminal terminal() const { return term_; }
   std::string title() const;
+  // What the program shows, one line per row (rows that wrap aren't joined), without what has scrolled off.
+  std::string screen_text() const;
 
  private:
   bool inbox_empty() const;
@@ -91,7 +100,7 @@ class Session {
   std::atomic<bool> eof_{false};
   bool held_ = false;
   std::chrono::steady_clock::time_point held_since_;
-  int exit_code_ = -1;
+  std::optional<int> exit_code_;  // Windows crash codes are negative, so no value of it can mean "not yet"
 };
 
 }  // namespace axhost

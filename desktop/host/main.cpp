@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iostream>
 #include <map>
 #include <optional>
 #include <string>
@@ -27,6 +28,7 @@
 #include <unistd.h>
 #endif
 
+#include "agent.hpp"
 #include "config.hpp"
 #include "direct.hpp"
 #include "updates.hpp"
@@ -71,6 +73,8 @@ struct Options {
   float padding = 4;  // points
   Titlebar titlebar = Titlebar::Transparent;
   UpdateConfig update;
+  bool menubar = false, agent = false, mcp = false;
+  std::string hotkey, menubar_icon;
   Rgb background{0x16, 0x16, 0x1a}, foreground{0xe6, 0xe6, 0xe6};
 };
 
@@ -107,7 +111,8 @@ void usage() {
       "  --titlebar STYLE    native, transparent (default), inline or none\n"
       "  --background RRGGBB, --foreground RRGGBB\n"
       "  --cwd DIR           the program's working directory\n"
-      "  --shell-env         take PATH and the rest from the login shell\n\n"
+      "  --shell-env         take PATH and the rest from the login shell\n"
+      "  --mcp               don't open a window: be an MCP server for the app that's open (docs/agents.md)\n\n"
       "With neither a program nor --config, runs the app bundled with it (axtui.toml).\n",
       kVersion);
 }
@@ -139,6 +144,10 @@ void apply(const AppConfig& c, Options& o) {
   o.id = c.id;
   o.version = c.version;
   o.update = c.update;
+  o.menubar = c.window.menubar;
+  o.hotkey = c.window.hotkey;
+  o.menubar_icon = c.window.menubar_icon.string();
+  o.agent = c.agent;
   o.shell_env = c.shell_env;
   o.env = c.env;
   o.font.path = c.window.font.string();
@@ -170,7 +179,7 @@ std::optional<Options> parse(int argc, char** argv) {
       break;
     }
     if (a == "--config" && i + 1 < argc) config_path = argv[++i];
-    else if (a.rfind("--", 0) == 0 && a != "--shell-env" && a != "--help" && a != "--version") ++i;  // skip the flag's value
+    else if (a.rfind("--", 0) == 0 && a != "--shell-env" && a != "--mcp" && a != "--help" && a != "--version") ++i;  // skip the flag's value
     else if (a[0] != '-') {
       has_program = true;
       break;
@@ -221,6 +230,7 @@ std::optional<Options> parse(int argc, char** argv) {
     }
     else if (a == "--cwd") o.cwd = value();
     else if (a == "--shell-env") o.shell_env = true;
+    else if (a == "--mcp") o.mcp = true;
     else if (a == "--size") {
       unsigned c = 0, r = 0;
       if (std::sscanf(value(), "%ux%u", &c, &r) == 2 && c >= 2 && r >= 1) o.cols = static_cast<uint16_t>(c), o.rows = static_cast<uint16_t>(r);
@@ -311,6 +321,7 @@ class App {
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
     // The window draws what an input method is composing; the OS still shows its list of candidates.
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+    if (o_.menubar) SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");  // no Dock icon, not even for a moment
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail_with(std::string("SDL_Init: ") + SDL_GetError());
     watch_quit_signals();
     if (!TTF_Init()) return fail_with(std::string("TTF_Init: ") + SDL_GetError());
@@ -327,6 +338,11 @@ class App {
 
     // The title bar. For inline and none, the band at the top is the program's first row with room around it.
     const float display = SDL_GetWindowDisplayScale(window_), density = SDL_GetWindowPixelDensity(window_);
+    if (o_.menubar && !start_menubar(window_, o_.title, o_.menubar_icon)) {
+      std::fprintf(stderr, "axtui-host: window.mode = \"menubar\" only works on macOS so far; opening a window\n");
+      o_.menubar = false;
+    }
+    if (o_.menubar) o_.titlebar = Titlebar::None;
     band_ = std::max(30.0f, renderer_->cell_h() / density + 2 * std::max(o_.padding, 6.0f));
     titlebar_ = style_titlebar(window_, o_.titlebar, band_, [this](float x, float y) { return draggable(x, y); });
 
@@ -340,52 +356,34 @@ class App {
     relayout();
 
     wake_event_ = SDL_RegisterEvents(1);
-    Session::Hooks hooks;
-    const Uint32 wake = wake_event_;
-    hooks.wake = [wake] {
-      SDL_Event e{};
-      e.type = wake;
-      SDL_PushEvent(&e);
-    };
-    hooks.title_changed = [this] { title_changed_ = true; };
-    // The bell bounces the Dock icon (or flashes the taskbar) while the window is in the background.
-    hooks.bell = [this] {
-      if (!focused_) SDL_FlashWindow(window_, SDL_FLASH_BRIEFLY);
-    };
-    hooks.notify = [](const std::string& title, const std::string& body) { notify(title, body); };
-    hooks.copy = [](const std::string& text) { return SDL_SetClipboardText(text.c_str()); };
-    session_ = std::make_unique<Session>(layout_.grid, o_.background, o_.foreground, hooks);
-    // Drawing mode: the program gets a socket as fd 3, and uses it if it wants to draw its own pixels.
-    direct_ = std::make_unique<Direct>(hooks.wake);
-    SpawnOptions spawn = spawn_options(o_);
-    // Programs that know about it can leave room for the window buttons in their first row.
-    spawn.env.push_back({"AXTUI_TITLEBAR", titlebar_name(o_.titlebar)});
-    if (o_.titlebar == Titlebar::Inline && titlebar_.controls > 0) {
-      const float covered = titlebar_.controls * density - static_cast<float>(layout_.left);
-      spawn.env.push_back({"AXTUI_TITLEBAR_COLS", std::to_string(static_cast<int>(std::ceil(covered / renderer_->cell_w())))});
-    }
-    if (Direct::available() && direct_->child_fd() >= 0) {
-      spawn.fd3 = direct_->child_fd();
-      spawn.env.push_back({"AXTUI_DIRECT", "3"});
-    }
-    if (std::string error; !session_->start(spawn, error)) return fail_with(error);
-    direct_->started();
-
     command_event_ = SDL_RegisterEvents(1);
+    dialog_event_ = SDL_RegisterEvents(1);
+    set_reply([this](axtui::wire::Value v) {
+      if (direct_ && direct_->connected()) direct_->send(v);
+    });
+    if (std::string error; !start_program(error)) return fail_with(error);
     MenuHooks menu;
     menu.event = command_event_;
     menu.enabled = [this](Command c) { return enabled(c); };
     updates_ = std::make_unique<Updates>(o_.update, o_.title, o_.id, o_.version);
     menu.updates = updates_->enabled();
+    menu.agents = o_.agent && Agents::available();
     install_menu(o_.title, std::move(menu));
     updates_->start();
 
-    SDL_ShowWindow(window_);
+    if (const auto keys = parse_keys(o_.hotkey); keys && !register_hotkey(*keys))
+      std::fprintf(stderr, "axtui-host: the shortcut %s can't be used here\n", o_.hotkey.c_str());
+    if (o_.agent) start_agents();
+
+    if (o_.menubar) show();
+    else SDL_ShowWindow(window_);
     SDL_StartTextInput(window_);
     loop();
 
-    if (direct_->active()) direct_->send(axtui::wire::Value::message("close"));
+    agents_.reset();
+    if (direct_->connected()) direct_->send(axtui::wire::Value::message("close"));
     const int code = session_->exit_code();
+    set_reply(nullptr);
     direct_.reset();
     if (surface_tex_) SDL_DestroyTexture(surface_tex_);
     selection_.release_terminal(session_->terminal());
@@ -402,6 +400,89 @@ class App {
   }
 
  private:
+  std::function<void()> waker() const {
+    return [wake = wake_event_] {
+      SDL_Event e{};
+      e.type = wake;
+      SDL_PushEvent(&e);
+    };
+  }
+
+  // Starts the program, on a terminal of its own. In the menu bar, also again after it has ended.
+  bool start_program(std::string& error) {
+    if (session_) {
+      selection_.release_terminal(session_->terminal());
+      direct_.reset();
+      session_.reset();
+      if (surface_tex_) SDL_DestroyTexture(surface_tex_), surface_tex_ = nullptr;
+      caret_set_ = selecting_ = false;
+      pending_.reset();
+      composing_.clear();
+    }
+    ended_ = stopped_ = false;
+    dirty_ = true;
+    Session::Hooks hooks;
+    hooks.wake = waker();
+    hooks.title_changed = [this] { title_changed_ = true; };
+    // The bell bounces the Dock icon (or flashes the taskbar) while the window is in the background.
+    hooks.bell = [this] {
+      if (!focused_) SDL_FlashWindow(window_, SDL_FLASH_BRIEFLY);
+    };
+    hooks.notify = [](const std::string& title, const std::string& body) { notify(title, body); };
+    hooks.copy = [](const std::string& text) { return SDL_SetClipboardText(text.c_str()); };
+    session_ = std::make_unique<Session>(layout_.grid, o_.background, o_.foreground, hooks);
+    // Drawing mode: the program gets a socket as fd 3, and uses it if it wants to draw its own pixels.
+    direct_ = std::make_unique<Direct>(hooks.wake);
+    direct_->set_features(native_features());
+    if (!spawn_) spawn_ = spawn_options(o_);  // once: asking the login shell for its environment takes a while
+    SpawnOptions spawn = *spawn_;
+    // Programs that know about it can leave room for the window buttons in their first row.
+    spawn.env.push_back({"AXTUI_TITLEBAR", titlebar_name(o_.titlebar)});
+    if (o_.titlebar == Titlebar::Inline && titlebar_.controls > 0) {
+      const float covered = titlebar_.controls * SDL_GetWindowPixelDensity(window_) - static_cast<float>(layout_.left);
+      spawn.env.push_back({"AXTUI_TITLEBAR_COLS", std::to_string(static_cast<int>(std::ceil(covered / renderer_->cell_w())))});
+    }
+    if (Direct::available() && direct_->child_fd() >= 0) {
+      spawn.fd3 = direct_->child_fd();
+      spawn.env.push_back({"AXTUI_DIRECT", "3"});
+    }
+    if (!session_->start(spawn, error)) return false;
+    direct_->started();
+    return true;
+  }
+
+  void show() {
+    if (stopped_)
+      if (std::string error; !start_program(error)) {
+        fail(error);
+        quit_ = true;
+        return;
+      }
+    hidden_ = false;
+    dirty_ = true;
+    show_app(window_);
+  }
+
+  void hide() {
+    if (hidden_) return;
+    hidden_ = true;
+    hidden_at_ = SDL_GetTicks();
+    hide_app(window_);
+  }
+
+  void toggle() {
+    // Clicking the icon while the dropdown is open has just closed it, by taking the focus: leave it closed.
+    if (hidden_ && SDL_GetTicks() - hidden_at_ < 250) return;
+    if (hidden_ || (!o_.menubar && !focused_)) show();
+    else hide();
+  }
+
+  // The window's title, with a word about agents while one is using the app.
+  void set_title(const std::string& text) {
+    if (!text.empty() || title_.empty()) title_ = text.empty() ? o_.title : text;
+    SDL_SetWindowTitle(window_, (title_ + (agent_shown_ ? " (agent connected)" : "")).c_str());
+  }
+
   int fail_with(const std::string& message) {
     fail(message);
     SDL_Quit();
@@ -422,7 +503,7 @@ class App {
   // Whether a press at (x, y), in points from the top left, drags the window: under a transparent bar, anywhere in
   // it; for inline and none, where the first row has nothing drawn.
   bool draggable(float x, float y) const {
-    if (fullscreen() || o_.titlebar == Titlebar::Native || !renderer_) return false;
+    if (fullscreen() || o_.menubar || o_.titlebar == Titlebar::Native || !renderer_) return false;
     const float density = SDL_GetWindowPixelDensity(window_);
     const float px = x * density, py = y * density;
     if (py < static_cast<float>(layout_.top)) return true;
@@ -501,6 +582,10 @@ class App {
         return !direct_->active();
       case Command::Paste:
         return SDL_HasClipboardText();
+      case Command::Settings:
+        return settings_;
+      case Command::DisconnectAgents:
+        return agent_shown_;
       default:
         return true;
     }
@@ -513,8 +598,23 @@ class App {
         updates_->check_now();
         break;
       case Command::Quit:
-      case Command::CloseWindow:
         quit_ = true;
+        break;
+      case Command::CloseWindow:
+        if (o_.menubar) hide();
+        else quit_ = true;
+        break;
+      case Command::Settings:
+        open_settings();
+        break;
+      case Command::DisconnectAgents:
+        if (agents_) agents_->disconnect();
+        break;
+      case Command::ClickedAway:
+        if (o_.menubar && !dialogs_ && !other_window_open(window_)) hide();
+        break;
+      case Command::Toggle:
+        toggle();
         break;
       case Command::Copy:
         if (const std::string text = Selection::text(term); !text.empty()) SDL_SetClipboardText(text.c_str());
@@ -563,6 +663,9 @@ class App {
     const bool primary = (e.mod & SDL_KMOD_CTRL) && (e.mod & SDL_KMOD_SHIFT) && !(e.mod & SDL_KMOD_ALT);
     const bool from_menu = false;
 #endif
+    // A program's own menu items: the menu runs them.
+    if (e.down && !menu_keys_.empty())
+      if (const KeyCombo k = combo_of(e); std::find(menu_keys_.begin(), menu_keys_.end(), k) != menu_keys_.end()) return true;
     if (!primary || !e.down) return false;
     std::optional<Command> c;
     switch (e.key) {
@@ -746,18 +849,25 @@ class App {
         caret_set_ = false;
       }
     }
-    if (!direct_->active()) return;
-    direct_->resize(direct_metrics());
+    if (native_shown_ && !direct_->connected()) {
+      clear_native();
+      menu_keys_.clear();
+      menus_ = {};
+      settings_ = false;
+    }
+    native_shown_ = direct_->connected();
+    if (!native_shown_) return;
+    if (direct_->active()) direct_->resize(direct_metrics());
     for (const auto& m : messages) {
       const std::string t = m.type();
+      if (t == "present" || t == "caret") {
+        if (!direct_->active()) continue;
+      }
       if (t == "present") {
         present_surface(m);
         direct_->presented(m);
       } else if (t == "title") {
-        if (!o_.lock_title) {
-          const std::string text = m.str("text");
-          SDL_SetWindowTitle(window_, text.empty() ? o_.title.c_str() : text.c_str());
-        }
+        if (!o_.lock_title) set_title(m.str("text", o_.title));
       } else if (t == "caret") {
         caret_ = {static_cast<float>(m.num("x")), static_cast<float>(m.num("y")), static_cast<float>(m.num("w", 1)), static_cast<float>(m.num("h"))};
         caret_set_ = true;
@@ -765,8 +875,271 @@ class App {
       } else if (t == "copy") {
         SDL_SetClipboardText(m.str("text").c_str());
       } else if (t == "notify") {
-        notify(m.str("title"), m.str("body"));
+        notify(m);
+      } else if (t == "menu") {
+        set_program_menus(m);
+      } else if (t == "dialog") {
+        open_dialog(m);
+      } else if (t == "badge") {
+        set_badge(m.str("text"));
+      } else if (t == "progress") {
+        set_progress(m.num("value", -1));
+      } else if (t == "settings") {
+        settings_ = true;
+        set_settings(m);
+        if (m.flag("open")) open_settings();
+      } else if (t == "window") {
+        const std::string action = m.str("action");
+        if (action == "show") show();
+        else if (action == "hide") hide();
       }
+    }
+  }
+
+  void set_program_menus(const axtui::wire::Value& m) {
+    menus_ = m;
+    menu_keys_.clear();
+    each_command([&](const std::string&, const axtui::wire::Value& item) {
+      if (const auto k = parse_keys(item.str("key")); k && k->modified()) menu_keys_.push_back(*k);
+    });
+    set_menus(m);
+  }
+
+  // Every item in the program's menus, with its menu's title.
+  template <typename F>
+  void each_command(F&& f) const {
+    using axtui::wire::Value;
+    const Value* menus = menus_.get("menus");
+    if (!menus) return;
+    for (const Value& menu : menus->items)
+      if (const Value* items = menu.get("items"))
+        for (const Value& item : items->items)
+          if (!item.flag("separator") && !item.str("id").empty()) f(menu.str("title"), item);
+  }
+
+  struct Dialog {
+    std::string id, error;
+    std::vector<std::string> paths;
+    std::vector<std::pair<std::string, std::string>> names;  // the filters' text, which SDL only points at
+    std::vector<SDL_DialogFileFilter> filters;
+    Uint32 event = 0;
+  };
+
+  void open_dialog(const axtui::wire::Value& m) {
+    using axtui::wire::Value;
+    auto d = std::make_unique<Dialog>();
+    d->id = m.str("id");
+    d->event = dialog_event_;
+    if (const Value* filters = m.get("filters"))
+      for (const Value& f : filters->items) {
+        std::string pattern;
+        if (const Value* ext = f.get("extensions"))
+          for (const Value& e : ext->items) {
+            const std::string bare = !e.s.empty() && e.s[0] == '.' ? e.s.substr(1) : e.s;
+            if (!bare.empty() && bare.find_first_of(";*/") == std::string::npos) pattern += (pattern.empty() ? "" : ";") + bare;
+          }
+        if (!pattern.empty()) d->names.emplace_back(f.str("name", pattern), pattern);
+      }
+    for (const auto& [name, pattern] : d->names) d->filters.push_back({name.c_str(), pattern.c_str()});
+    const std::string kind = m.str("kind", "open");
+    const SDL_FileDialogType type = kind == "save" ? SDL_FILEDIALOG_SAVEFILE : kind == "folder" ? SDL_FILEDIALOG_OPENFOLDER : SDL_FILEDIALOG_OPENFILE;
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    if (!d->filters.empty() && kind != "folder") {
+      SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, d->filters.data());
+      SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, static_cast<Sint64>(d->filters.size()));
+    }
+    SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, window_);
+    if (const std::string path = m.str("path"); !path.empty()) SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_LOCATION_STRING, path.c_str());
+    if (const std::string title = m.str("title"); !title.empty()) SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, title.c_str());
+    SDL_SetBooleanProperty(props, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, m.flag("multiple"));
+    ++dialogs_;
+    show();
+    // Called later, on any thread: the answer goes back to the main loop as an event.
+    SDL_ShowFileDialogWithProperties(
+        type,
+        [](void* user, const char* const* files, int) {
+          auto* d = static_cast<Dialog*>(user);
+          if (!files) d->error = SDL_GetError();
+          else
+            for (; *files; ++files) d->paths.emplace_back(*files);
+          SDL_Event e{};
+          e.type = d->event;
+          e.user.data1 = d;
+          SDL_PushEvent(&e);
+        },
+        d.release(), props);
+    SDL_DestroyProperties(props);
+  }
+
+  void dialog_done(std::unique_ptr<Dialog> d) {
+    using axtui::wire::Value;
+    --dialogs_;
+    auto paths = Value::array();
+    for (const auto& p : d->paths) paths.items.emplace_back(p);
+    auto m = Value::message("dialog").set("id", d->id).set("paths", std::move(paths));
+    if (!d->error.empty()) m.set("error", d->error);
+    if (direct_->connected()) direct_->send(m);
+  }
+
+  // ---- Agents ----
+
+  void start_agents() {
+    if (!Agents::available()) {
+      std::fprintf(stderr, "axtui-host: agents can't use apps on this system yet\n");
+      return;
+    }
+    Agents::App app;
+    app.approve = [this](const std::string& name) { return approve_agent(name); };
+    app.call = [this](const std::string& tool, const axtui::wire::Value& args) { return agent_call(tool, args); };
+    agents_ = std::make_unique<Agents>(std::move(app), waker());
+    if (std::string error; !agents_->listen(agent_socket(o_.id), error)) {
+      std::fprintf(stderr, "axtui-host: %s\n", error.c_str());
+      agents_.reset();
+    }
+  }
+
+  bool approve_agent(const std::string& name) {
+    ++dialogs_;
+    show();
+    const std::string title = "Let an agent use " + o_.title + "?";
+    const std::string text = "A program that calls itself \u201c" + name + "\u201d wants to use " + o_.title +
+                             ". It could read everything the app shows and press any key, as you can.\n\n"
+                             "Allow it only if you asked for this. It lasts until the agent disconnects or the app closes.";
+    const bool yes = ask_permission(window_, title, text);
+    --dialogs_;
+    return yes;
+  }
+
+  axtui::wire::Value agent_call(const std::string& tool, const axtui::wire::Value& args) {
+    using axtui::wire::Value;
+    auto error = [](const char* text) { return Value::object().set("error", text); };
+    GhosttyTerminal term = session_->terminal();
+    if (tool == "list_commands") {
+      auto list = Value::array();
+      each_command([&](const std::string& menu, const Value& item) {
+        list.items.push_back(Value::object().set("id", item.str("id")).set("menu", menu).set("title", item.str("title"))
+                                 .set("enabled", item.flag("enabled", true)).set("checked", item.flag("checked")));
+      });
+      return Value::object().set("commands", std::move(list));
+    }
+    if (tool == "read_screen") {
+      if (direct_->active()) return error("This app draws its own pixels, so its screen can't be read as text. Its keys and commands still work.");
+      uint16_t x = 0, y = 0;
+      bool visible = false;
+      ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_X, &x);
+      ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_Y, &y);
+      ghostty_terminal_get(term, GHOSTTY_TERMINAL_DATA_CURSOR_VISIBLE, &visible);
+      return Value::object().set("screen", session_->screen_text()).set("title", title_.empty() ? o_.title : title_)
+          .set("cols", layout_.grid.cols).set("rows", layout_.grid.rows).set("cursor_col", x + 1).set("cursor_row", y + 1)
+          .set("cursor_visible", visible).set("stopped", ended_ || stopped_);
+    }
+    if (ended_ || stopped_) return error("The program has stopped. The user can open the app again.");
+    if (tool == "press_keys") {
+      const Value* keys = args.get("keys");
+      std::vector<KeyCombo> combos;
+      if (keys && keys->kind == Value::Kind::Array)
+        for (const Value& k : keys->items) {
+          const auto c = parse_keys(k.s);
+          if (!c) return Value::object().set("error", "\"" + k.s + "\" isn't a key. Nothing was pressed. To type words, use type_text.");
+          combos.push_back(*c);
+        }
+      if (combos.empty()) return error("press_keys needs a list of keys");
+      for (const auto& c : combos) press(c);
+      return Value::object();
+    }
+    if (tool == "type_text") {
+      const std::string text = args.str("text");
+      if (text.empty()) return error("type_text needs text");
+      std::string run;
+      auto flush = [&] {
+        if (run.empty()) return;
+        if (direct_->active()) direct_->send(Value::message("text").set("text", run));
+        else send(input_.text(term, run));
+        run.clear();
+      };
+      for (char ch : text) {
+        const auto u = static_cast<unsigned char>(ch);
+        if (ch == '\n') flush(), press({.key = "enter"});
+        else if (ch == '\t') flush(), press({.key = "tab"});
+        else if (u >= 0x20 && u != 0x7f) run += ch;  // other control characters are keys, for press_keys
+      }
+      flush();
+      return Value::object();
+    }
+    if (tool == "click") {
+      const int col = static_cast<int>(args.num("column")) - 1, row = static_cast<int>(args.num("row")) - 1;
+      if (col < 0 || row < 0 || col >= layout_.grid.cols || row >= layout_.grid.rows) return error("That's outside the screen. Rows and columns count from 1.");
+      const std::string name = args.str("button", "left");
+      const int button = name == "right" ? 2 : name == "middle" ? 1 : 0;
+      const float x = (static_cast<float>(col) + 0.5f) * static_cast<float>(layout_.grid.cell_w), y = (static_cast<float>(row) + 0.5f) * static_cast<float>(layout_.grid.cell_h);
+      if (!direct_->active() && !app_reads_mouse(term)) return error("This app doesn't use the mouse. Use its keys.");
+      for (const bool down : {true, false}) {
+        if (direct_->active())
+          direct_->send(Value::message("mouse").set("action", down ? "press" : "release").set("button", button).set("x", x).set("y", y).set("mods", Value::array()));
+        else
+          send(input_.mouse_button(term, layout_, static_cast<float>(layout_.left) + x, static_cast<float>(layout_.top) + y,
+                                   static_cast<Uint8>(button + 1), down, SDL_KMOD_NONE));
+      }
+      return Value::object();
+    }
+    if (tool == "run_command") {
+      const std::string id = args.str("id");
+      bool found = false, on = false;
+      each_command([&](const std::string&, const Value& item) {
+        if (item.str("id") == id) found = true, on = item.flag("enabled", true);
+      });
+      if (!found) return error("There's no command with that id. See list_commands.");
+      if (!on) return error("That command isn't available now.");
+      direct_->send(Value::message("menu").set("id", id));
+      return Value::object();
+    }
+    return error("unknown tool");
+  }
+
+  static const std::vector<std::pair<const char*, SDL_Scancode>>& named_keys() {
+    static const std::vector<std::pair<const char*, SDL_Scancode>> keys = {
+        {"enter", SDL_SCANCODE_RETURN}, {"tab", SDL_SCANCODE_TAB}, {"space", SDL_SCANCODE_SPACE}, {"escape", SDL_SCANCODE_ESCAPE},
+        {"backspace", SDL_SCANCODE_BACKSPACE}, {"delete", SDL_SCANCODE_DELETE}, {"up", SDL_SCANCODE_UP}, {"down", SDL_SCANCODE_DOWN},
+        {"left", SDL_SCANCODE_LEFT}, {"right", SDL_SCANCODE_RIGHT}, {"home", SDL_SCANCODE_HOME}, {"end", SDL_SCANCODE_END},
+        {"pageup", SDL_SCANCODE_PAGEUP}, {"pagedown", SDL_SCANCODE_PAGEDOWN}, {"f1", SDL_SCANCODE_F1}, {"f2", SDL_SCANCODE_F2},
+        {"f3", SDL_SCANCODE_F3}, {"f4", SDL_SCANCODE_F4}, {"f5", SDL_SCANCODE_F5}, {"f6", SDL_SCANCODE_F6}, {"f7", SDL_SCANCODE_F7},
+        {"f8", SDL_SCANCODE_F8}, {"f9", SDL_SCANCODE_F9}, {"f10", SDL_SCANCODE_F10}, {"f11", SDL_SCANCODE_F11}, {"f12", SDL_SCANCODE_F12}};
+    return keys;
+  }
+
+  static KeyCombo combo_of(const SDL_KeyboardEvent& e) {
+    KeyCombo c;
+    c.cmd = e.mod & SDL_KMOD_GUI, c.ctrl = e.mod & SDL_KMOD_CTRL, c.alt = e.mod & SDL_KMOD_ALT, c.shift = e.mod & SDL_KMOD_SHIFT;
+    for (const auto& [name, code] : named_keys())
+      if (e.scancode == code) c.key = name;
+    if (c.key.empty())
+      if (const SDL_Keycode k = SDL_GetKeyFromScancode(e.scancode, SDL_KMOD_NONE, false); k > 0x20 && k < 0x7f) c.key = std::string(1, static_cast<char>(k));
+    return c;
+  }
+
+  // Presses and releases a key for an agent, as if it had been typed. The window's own shortcuts don't see it.
+  void press(const KeyCombo& c) {
+    SDL_KeyboardEvent k{};
+    k.mod = static_cast<SDL_Keymod>((c.cmd ? SDL_KMOD_LGUI : 0) | (c.ctrl ? SDL_KMOD_LCTRL : 0) | (c.alt ? SDL_KMOD_LALT : 0) | (c.shift ? SDL_KMOD_LSHIFT : 0));
+    std::string text;
+    for (const auto& [name, code] : named_keys())
+      if (c.key == name) k.scancode = code;
+    if (c.key == "space") text = " ";
+    if (k.scancode == SDL_SCANCODE_UNKNOWN) {
+      SDL_Keymod needs = SDL_KMOD_NONE;
+      k.scancode = SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(c.key[0]), &needs);
+      k.mod |= needs;
+      text = c.key;
+      if (c.shift)
+        if (const SDL_Keycode shifted = SDL_GetKeyFromScancode(k.scancode, SDL_KMOD_LSHIFT, false); shifted > 0x20 && shifted < 0x7f)
+          text = std::string(1, static_cast<char>(shifted));
+    }
+    if (c.modified()) text.clear();
+    k.key = SDL_GetKeyFromScancode(k.scancode, k.mod, false);
+    for (const bool down : {true, false}) {
+      k.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+      k.down = down;
+      key_out(k, down ? text : "");
     }
   }
 
@@ -827,13 +1200,31 @@ class App {
 
   void handle(const SDL_Event& e) {
     GhosttyTerminal term = session_->terminal();
+    if (e.type == dialog_event_) {
+      dialog_done(std::unique_ptr<Dialog>(static_cast<Dialog*>(e.user.data1)));
+      return;
+    }
+    if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) hidden_ = false;  // from the Dock, say
+    // A dropdown closes when the user goes elsewhere, but not into one of its own windows.
+    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && o_.menubar && !dialogs_ && !other_window_open(window_)) hide();
+    if (ended_ && e.type == SDL_EVENT_KEY_DOWN) {
+      // Only its last output is left. A key held since before it stopped doesn't count.
+      const bool close = e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER || e.key.key == SDLK_ESCAPE;
+      if (!shortcut(e.key) && close && !e.key.repeat) {
+        if (o_.menubar) stopped_ = true, hide();  // opening it again starts the program again
+        else quit_ = true;
+      }
+      return;
+    }
     if (g_log && e.type != wake_event_) std::fprintf(g_log, "%8llu event 0x%x\n", static_cast<unsigned long long>(SDL_GetTicks()), e.type);
     if (direct_->active() && handle_direct(e)) return;
     if (updates_->handle(e, window_, quit_)) return;
     switch (e.type) {
       case SDL_EVENT_QUIT:
-      case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
         quit_ = true;
+        break;
+      case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+        perform(Command::CloseWindow);
         break;
       case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         relayout();
@@ -1000,7 +1391,8 @@ class App {
     while (!quit_) {
       SDL_Event e;
       int timeout = -1;
-      if (dirty_) timeout = session_->held() ? 8 : 0;
+      const bool draw = dirty_ && !hidden_;  // a hidden window is drawn when it shows again
+      if (draw) timeout = session_->held() ? 8 : 0;
       if (selection_.autoscrolling()) timeout = timeout < 0 ? kAutoscrollMs : std::min(timeout, kAutoscrollMs);
       if (next_frame_at_) {
         const int64_t left = static_cast<int64_t>(next_frame_at_) - static_cast<int64_t>(SDL_GetTicks());
@@ -1022,12 +1414,38 @@ class App {
       if (title_changed_) {
         title_changed_ = false;
         const std::string t = o_.lock_title ? std::string() : session_->title();
-        SDL_SetWindowTitle(window_, t.empty() ? o_.title.c_str() : t.c_str());
+        set_title(t.empty() ? o_.title : t);
       }
-      if (session_->finished()) break;
+      if (agents_) {
+        agents_->pump();
+        if (const bool on = agents_->connected(); on != agent_shown_) {
+          agent_shown_ = on;
+          set_title(title_);
+        }
+      }
+      if (!ended_ && !stopped_ && session_->finished()) {
+        const int code = session_->exit_code();
+        if (!Session::failed(code)) {
+          if (!o_.menubar) break;
+          // The app stays in the menu bar, and opening it starts the program afresh.
+          stopped_ = true;
+          hide();
+          continue;
+        }
+        // It failed: keep the window, so what it said can be read.
+        ended_ = true;
+        flush_pending();
+        composing_.clear();
+        session_->show_exit(o_.title);
+        scroll_to_bottom();
+        std::fprintf(stderr, "axtui-host: %s stopped with exit code %d\n", o_.argv[0].c_str(), code);
+        dirty_ = true;
+      }
       if (next_frame_at_ && SDL_GetTicks() >= next_frame_at_) dirty_ = true, next_frame_at_ = 0;
 
-      if (dirty_ && direct_->active()) {
+      if (hidden_) {
+        // Nothing to draw on.
+      } else if (dirty_ && direct_->active()) {
         draw_direct();
         SDL_RenderPresent(sdl_);
         update_input_area();
@@ -1070,9 +1488,22 @@ class App {
   SDL_Rect input_area_{-1, -1, 0, 0};
   std::optional<SDL_KeyboardEvent> pending_;
   float default_points_ = 13;
+  std::optional<SpawnOptions> spawn_;
+  // Hidden: in the menu bar, or by the global shortcut. Stopped: the program quit, and showing starts it again.
+  bool hidden_ = false, stopped_ = false;
+  Uint64 hidden_at_ = 0;
+  // The native API.
+  Uint32 dialog_event_ = 0;
+  int dialogs_ = 0;  // open now, agents' question included
+  bool native_shown_ = false, settings_ = false;
+  axtui::wire::Value menus_;
+  std::vector<KeyCombo> menu_keys_;
+  std::unique_ptr<Agents> agents_;
+  bool agent_shown_ = false;
+  std::string title_;
   float wheel_x_ = 0, wheel_y_ = 0;
   Uint64 next_frame_at_ = 0;
-  bool dirty_ = true, quit_ = false, focused_ = true, title_changed_ = false;
+  bool dirty_ = true, quit_ = false, ended_ = false, focused_ = true, title_changed_ = false;
 };
 
 }  // namespace
@@ -1081,5 +1512,12 @@ int main(int argc, char** argv) {
   if (const char* path = std::getenv("AXTUI_HOST_LOG")) g_log = std::fopen(path, "a");
   auto options = parse(argc, argv);
   if (!options) return 2;
+  if (options->mcp) {
+    if (!options->agent) {
+      std::fprintf(stderr, "axtui-host: %s doesn't let agents in: its axtui.toml needs [agent] enabled = true\n", options->title.c_str());
+      return 1;
+    }
+    return run_mcp(options->title, options->version, agent_socket(options->id), std::cin, std::cout);
+  }
   return App(std::move(*options)).run();
 }

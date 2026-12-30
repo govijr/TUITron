@@ -33,6 +33,14 @@ bool bundle_libraries(const fs::path& binary, const fs::path& lib_dir, std::stri
 
 // ---- macOS ----
 
+// The newest macOS any program or library in the app was built for, and which one that is.
+// Empty if none says.
+struct Minimum {
+  std::string version;
+  fs::path file;
+};
+Minimum newest_minimum(const fs::path& app);
+
 // Signs everything in an .app, innermost first, with the identity in mac.sign ("-" is ad hoc).
 // A real identity also gets the hardened runtime and a secure timestamp, which notarization needs.
 bool sign_app(const fs::path& app, const MacConfig& mac, std::string& error);

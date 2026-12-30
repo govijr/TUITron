@@ -63,6 +63,30 @@ static bool pump_until(Direct& d, std::vector<Value>& got, F done) {
   return false;
 }
 
+// A program that keeps its terminal and only uses the native API.
+static void native_tests() {
+  Direct d([] {});
+  d.set_features({"menu", "badge"});
+  const int program = dup(d.child_fd());
+  d.started();
+  std::vector<Value> got;
+  auto say = [&](const char* line) { CHECK(::write(program, line, std::strlen(line)) == static_cast<ssize_t>(std::strlen(line))); };
+  say("{\"t\":\"badge\",\"text\":\"early\"}\n{\"t\":\"hello\",\"version\":1,\"draw\":false}\n{\"t\":\"badge\",\"text\":\"3\"}\n");
+  CHECK(pump_until(d, got, [&] { return !got.empty(); }));
+  CHECK(d.connected() && !d.active());
+  CHECK(got.size() == 1 && got[0].str("text") == "3");  // nothing counts before hello
+  char buf[512];
+  const ssize_t n = ::read(program, buf, sizeof buf);
+  Value hello;
+  CHECK(n > 0 && axtui::wire::parse(std::string(buf, static_cast<size_t>(n)), hello) && hello.has("features", "menu") && !hello.has("features", "dialog"));
+  say("{\"t\":\"end\"}\n");
+  CHECK(pump_until(d, got, [&] { return !d.connected(); }));
+  say("{\"t\":\"hello\",\"version\":1,\"draw\":false}\n");
+  CHECK(pump_until(d, got, [&] { return d.connected(); }));
+  ::close(program);
+  CHECK(pump_until(d, got, [&] { return !d.connected(); }));
+}
+
 static void link_tests() {
   Direct d([] {});
   CHECK(Direct::available() && d.child_fd() >= 0);
@@ -221,6 +245,7 @@ static void silent_tests() {
 
 int main() {
   wire_tests();
+  native_tests();
   link_tests();
   silent_tests();
   if (failures) std::printf("%d failed\n", failures);
