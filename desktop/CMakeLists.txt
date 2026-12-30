@@ -15,6 +15,9 @@ endif()
 
 # The version axtui --version prints, from project(): a release tag must match it.
 add_compile_definitions(AXTUI_VERSION="${PROJECT_VERSION}")
+if(MSVC)
+  add_compile_options(/utf-8)  # text in the source is UTF-8, and stays so in the program
+endif()
 if(WIN32)
   add_compile_definitions(NOMINMAX)  # windows.h's min and max macros break std::min and std::max
 endif()

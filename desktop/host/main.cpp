@@ -49,6 +49,7 @@ using namespace axhost;
 namespace {
 
 constexpr const char* kVersion = AXTUI_VERSION;
+static_assert(sizeof("\u201c") == 4, "text must be compiled as UTF-8");
 
 // AXTUI_HOST_LOG=path writes input events and the bytes sent for them, for debugging.
 FILE* g_log = nullptr;
