@@ -160,6 +160,10 @@ jobs:
           $bin = if (Test-Path build/bin/Release/tuitron.exe) { "build/bin/Release" } else { "build/bin" }
           & "$bin/tuitron-dist.exe" $bin dist/tuitron
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          # This machine has the Visual C++ runtime; a new PC doesn't, so it has to be in there.
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            if (-not (Test-Path "dist/tuitron/bin/$dll")) { Write-Error "$dll is missing: this wouldn't start on a new PC"; exit 1 }
+          }
           $version = (& dist/tuitron/bin/tuitron.exe --version).Trim()
           Write-Output $version
           $ref = "${{ github.ref_name }}"

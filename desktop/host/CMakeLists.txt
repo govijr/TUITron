@@ -36,6 +36,20 @@ if(WIN32)
   add_custom_command(TARGET tuitron-host POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:tuitron-host> $<TARGET_FILE_DIR:tuitron-host>
     COMMAND_EXPAND_LISTS)
+  if(MSVC)
+    # And the compiler's own libraries, which a clean Windows doesn't have.
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+    set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE)  # part of Windows 10
+    include(InstallRequiredSystemLibraries)
+    set(runtime ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS})
+    list(FILTER runtime INCLUDE REGEX "/(msvcp140|vcruntime140|vcruntime140_1)\\.dll$")
+    list(LENGTH runtime found)
+    if(NOT found EQUAL 3)
+      message(FATAL_ERROR "The Visual C++ runtime wasn't found (${runtime}); apps wouldn't start without it")
+    endif()
+    add_custom_command(TARGET tuitron-host POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different ${runtime} $<TARGET_FILE_DIR:tuitron-host>)
+  endif()
 endif()
 if(MSVC)
   target_compile_options(tuitron-host PRIVATE /W4)

@@ -101,6 +101,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     check(code == 0, "it's packaged: " + said)
     exe = folder / "dist" / FILE / f"{FILE}.exe"
     check(exe.is_file() and (folder / "dist" / f"{FILE}-1.2.3.zip").is_file(), "with its name, accent and all: " + str([p.name for p in (folder / "dist").iterdir()]))
+    names = {p.name.lower() for p in exe.parent.iterdir()}
+    check({"msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"} <= names, "with the libraries a new PC doesn't have")
     details = powershell(f"$v=(Get-Item -LiteralPath '{exe}').VersionInfo;$v.FileDescription+'|'+$v.ProductName+'|'+$v.ProductVersion+'|'+$v.FileVersionRaw")
     check(details == f"{NAME}|{NAME}|1.2.3|1.2.3.0", "the .exe has its name and version: " + details)
     pixel = powershell(f"Add-Type -AssemblyName System.Drawing;$b=[System.Drawing.Icon]::ExtractAssociatedIcon('{exe}').ToBitmap();"
