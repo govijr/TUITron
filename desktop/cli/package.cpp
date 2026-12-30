@@ -102,7 +102,8 @@ class MachO {
   std::string error;
 
   // binary: the file to change; original: where it came from, for resolving @loader_path and @rpath.
-  bool fix(const fs::path& binary, const fs::path& original) {
+  // inherited: the rpaths of what loads it, whole. As when it runs, those count for its own @rpath libraries too.
+  bool fix(const fs::path& binary, const fs::path& original, const std::vector<fs::path>& inherited = {}) {
     std::string out;
     if (!run("otool -L " + quote(binary.string()), &out)) return fail("otool couldn't read " + binary.string() + ":\n" + out);
     std::string id;
@@ -111,6 +112,9 @@ class MachO {
       if (l.size() > 1) id = trim(l[1]);
     }
     const std::vector<std::string> rpaths = this->rpaths(binary);
+    std::vector<fs::path> search;
+    for (const auto& r : rpaths) search.push_back(expand(r, original));
+    search.insert(search.end(), inherited.begin(), inherited.end());
 
     std::vector<std::string> args;
     const auto deps = lines(out);
@@ -120,7 +124,7 @@ class MachO {
       if (dep.empty() || dep == id || system_library(dep)) continue;
       if (dep.rfind("@loader_path/", 0) == 0 && fs::exists(binary.parent_path() / dep.substr(13))) continue;  // already inside the app
 
-      const fs::path source = resolve(dep, original, rpaths);
+      const fs::path source = resolve(dep, original, search);
       if (source.empty()) return fail(binary.filename().string() + " needs " + dep + ", which can't be found");
       if (source.string().find(".framework/") != std::string::npos)
         return fail(binary.filename().string() + " needs the framework " + dep + "; bundling frameworks isn't supported yet");
@@ -133,7 +137,7 @@ class MachO {
         fs::permissions(copy, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read | fs::perms::others_exec);
         copied_[name] = real;
         if (!tool("install_name_tool -id " + quote("@rpath/" + name) + " " + quote(copy.string()))) return false;
-        if (!fix(copy, real)) return false;
+        if (!fix(copy, real, search)) return false;
       } else if (it->second != real) {
         return fail("two different libraries are both called " + name + " (" + it->second.string() + " and " + real.string() + ")");
       }
@@ -180,22 +184,22 @@ class MachO {
     return out;
   }
 
-  static fs::path resolve(const std::string& dep, const fs::path& original, const std::vector<std::string>& rpaths) {
+  static fs::path expand(std::string p, const fs::path& original) {
+    for (const char* token : {"@loader_path", "@executable_path"})
+      if (p.rfind(token, 0) == 0) p = original.parent_path().string() + p.substr(std::strlen(token));
+    return p;
+  }
+
+  static fs::path resolve(const std::string& dep, const fs::path& original, const std::vector<fs::path>& search) {
     std::error_code ec;
-    const fs::path here = original.parent_path();
-    auto expand = [&](std::string p) {
-      for (const char* token : {"@loader_path", "@executable_path"})
-        if (p.rfind(token, 0) == 0) p = here.string() + p.substr(std::strlen(token));
-      return fs::path(p);
-    };
     if (dep.rfind("@rpath/", 0) == 0) {
-      for (const auto& r : rpaths) {
-        const fs::path candidate = expand(r) / dep.substr(7);
+      for (const auto& folder : search) {
+        const fs::path candidate = folder / dep.substr(7);
         if (fs::exists(candidate, ec)) return candidate;
       }
       return {};
     }
-    const fs::path p = expand(dep);
+    const fs::path p = expand(dep, original);
     return fs::exists(p, ec) ? p : fs::path();
   }
 
