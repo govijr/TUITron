@@ -110,6 +110,12 @@ void chosen(UINT id) {
 }
 
 LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+  if (m == WM_QUERYENDSESSION) return TRUE;
+  if (m == WM_ENDSESSION) {
+    // An installer replacing the app, or the user signing out. Even in the tray, where closing the window only hides it.
+    if (wp) push_command(Command::Quit);
+    return 0;
+  }
   if (m == WM_COMMAND && lp == 0 && HIWORD(wp) == 0) {
     chosen(LOWORD(wp));
     return 0;
@@ -395,6 +401,7 @@ std::string font_file_for(char32_t) { return ""; }
 
 TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float, std::function<bool(float, float)> draggable) {
   g_window = handle(window);
+  SetWindowSubclass(g_window, window_proc, 1, 0);
   // Without a way to colour the system's title bar here, transparent and inline keep it as it is.
   if (style == Titlebar::None) {
     static std::function<bool(float, float)> drag;
@@ -448,8 +455,6 @@ std::vector<std::string> native_features() {
 void set_menus(const Value& message) {
   g_menus = message;
   if (g_menubar || !g_window) return;  // in the tray they're in the icon's menu, made when it opens
-  static bool hooked = false;
-  if (!hooked) hooked = SetWindowSubclass(g_window, window_proc, 1, 0);
   HMENU before = GetMenu(g_window);
   RECT was, now, frame;
   GetClientRect(g_window, &was);

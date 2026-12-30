@@ -1,6 +1,10 @@
 # axtui, the command. It finds axtui-host next to itself, so both are built into the same folder (bin/).
 # The target is axtui_cli because the library is already called axtui; the program is axtui.
 add_library(axtui_package STATIC package.cpp)
+if(WIN32)
+  target_sources(axtui_package PRIVATE package_windows.cpp)
+  target_link_libraries(axtui_package PUBLIC ole32 windowscodecs)
+endif()
 target_include_directories(axtui_package PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(axtui_package PUBLIC axtui_config axtui_update)
 
@@ -8,6 +12,9 @@ add_executable(axtui_cli cli.cpp)
 set_target_properties(axtui_cli PROPERTIES OUTPUT_NAME axtui)
 target_link_libraries(axtui_cli PRIVATE axtui_package)
 add_dependencies(axtui_cli axtui-host)
+if(MSVC)
+  target_sources(axtui_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../utf8.manifest)
+endif()
 foreach(target axtui_package axtui_cli)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4)

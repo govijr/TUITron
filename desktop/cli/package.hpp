@@ -91,6 +91,16 @@ std::string notary_log(const std::string& id, const NotaryAuth& auth);
 // Attaches the ticket to the file, so it opens without a network check.
 bool staple(const fs::path& file, std::string& error);
 
+// ---- Windows ----
+
+// Puts the app's icon (from c.icon, if it has one) and its name and version into the .exe, and writes the icon to ico.
+bool set_exe_details(const fs::path& exe, const AppConfig& c, const fs::path& ico, std::string& error);
+
+// Inno Setup's compiler, or empty if it isn't installed. AXTUI_ISCC says where it is.
+std::string find_inno_setup();
+// Makes a Setup.exe that installs a built app for one user: no administrator, a Start menu entry and an uninstaller.
+bool make_installer(const fs::path& app_dir, const fs::path& launcher, const AppConfig& c, const fs::path& ico, const fs::path& out, std::string& error);
+
 // ---- Linux ----
 
 // Makes an AppImage from a built app folder with appimagetool.

@@ -28,6 +28,7 @@
 #include <io.h>
 
 #include "win.hpp"
+#include <shobjidl.h>
 #else
 #include <csignal>
 #include <unistd.h>
@@ -1557,5 +1558,10 @@ int main(int argc, char** argv) {
 #endif
     return run_mcp(options->title, options->version, agent_socket(options->id), std::cin, std::cout);
   }
+#if defined(_WIN32)
+  // The taskbar and Start menu tell apps apart by this, and the uninstaller looks for the mutex to see if one is open.
+  SetCurrentProcessExplicitAppUserModelID(widen(options->id).c_str());
+  CreateMutexW(nullptr, FALSE, widen("axtui-app-" + options->id).c_str());
+#endif
   return App(std::move(*options)).run();
 }

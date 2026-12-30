@@ -32,7 +32,7 @@ std::string quote(const std::string& s) {
 
 bool run(const std::string& command, std::string* output) {
 #if defined(_WIN32)
-  const std::string full = command + " 2>&1";
+  const std::string full = "\"" + command + " 2>&1\"";  // cmd takes off the outer quotes, and leaves the ones inside alone
   FILE* p = _popen(full.c_str(), "r");
 #else
   const std::string full = command + " 2>&1";

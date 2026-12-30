@@ -28,6 +28,9 @@ endif()
 if(WIN32)
   # A window's program, not a console's: opened from Explorer it shouldn't bring up a console too.
   set_target_properties(axtui-host PROPERTIES WIN32_EXECUTABLE ON)
+  if(MSVC)
+    target_sources(axtui-host PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../utf8.manifest)
+  endif()
   target_link_libraries(axtui-host PRIVATE bcrypt comctl32 dwmapi ole32 shell32)
   # axtui build copies every DLL beside axtui-host into the app, so put SDL's there.
   add_custom_command(TARGET axtui-host POST_BUILD

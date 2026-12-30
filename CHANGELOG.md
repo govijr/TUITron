@@ -17,7 +17,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Windows: the tray (`mode = "menubar"`), global shortcuts, the native API and agents, over named pipes only the user can
   open. CI drives the real window there.
 
+- Windows: `app.icon` and the app's name and version go into the `.exe`, and `axtui package` makes an installer
+  (`Setup.exe`) when Inno Setup is there.
+
 ### Fixed
+- Windows: names and paths with letters outside English came out garbled.
 - Windows: the window never noticed that its program had ended; tools installed as `.cmd` files (npm's) couldn't be started;
   opening an app also opened a console; and the title was the program's path.
 - `axtui init python3 -m myapp` failed with "unknown option -m". Everything after the program is now passed to it, and

@@ -63,7 +63,8 @@ void usage() {
       "  run              run the app in a window, without packaging it\n"
       "  mcp              an MCP server for the app while it's open, for AI agents (needs [agent] enabled = true)\n"
       "  build            build the app into dist/: Name.app on macOS, a folder elsewhere\n"
-      "  package          build, then make a file to hand out: .dmg (macOS), .AppImage (Linux), .zip (Windows)\n"
+      "  package          build, then make a file to hand out: .dmg (macOS), .AppImage (Linux),\n"
+      "                   .zip and, with Inno Setup, a Setup.exe (Windows)\n"
       "  notarize [file]  macOS: have Apple notarize a signed .dmg, .pkg, .zip or .app (default: package's .dmg)\n"
       "  keygen           make the private key that signs updates, and print the public key for [update]\n"
       "  release          build a signed update and write the feed that announces it, into dist/update\n\n"
@@ -446,6 +447,9 @@ std::string outside_program(const AppConfig& c) {
 
 void warn(const std::string& message) { std::fprintf(stderr, "axtui: warning: %s\n", message.c_str()); }
 
+// Windows: the icon as an .ico, beside the app, for the installer.
+[[maybe_unused]] fs::path icon_file(const fs::path& out_dir, const AppConfig& c) { return out_dir / ("." + safe_name(c.name) + ".ico"); }
+
 struct Built {
   fs::path root;      // Name.app, or the app folder
   fs::path launcher;  // what to run
@@ -514,14 +518,14 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
         std::fprintf(stderr, "axtui: warning: app.cwd is inside the project (%s); the built app will still use that absolute path\n", c.cwd.c_str());
     }
 
-    [[maybe_unused]] bool has_icon = false;  // not used on Windows yet
+    [[maybe_unused]] bool has_icon = false;
     bundled.icon.clear();
     if (!c.icon.empty()) {
 #if defined(__APPLE__)
       const fs::path icns = resources / "AppIcon.icns";
       if (c.icon.extension() == ".icns") copy_into(c.icon, icns);
       else if (!make_icns(c.icon, icns, error)) return std::nullopt;
-#else
+#elif !defined(_WIN32)  // there it goes into the .exe
       copy_into(c.icon, resources / ("icon" + c.icon.extension().string()));
 #endif
       has_icon = true;
@@ -534,6 +538,7 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
 #if defined(_WIN32)
     for (const auto& e : fs::directory_iterator(host->parent_path()))
       if (e.is_regular_file() && e.path().extension() == ".dll") copy_into(e.path(), exe_dir / e.path().filename());
+    if (!pkg::set_exe_details(launcher, c, icon_file(out_dir, c), error)) return std::nullopt;
 #else
     if (!pkg::bundle_libraries(launcher, lib_dir, error, *host)) return std::nullopt;
     for (const auto& p : programs)
@@ -690,7 +695,7 @@ int cmd_build(const Args& a) {
 }
 
 // build, then a file to hand out: a .dmg on macOS (signed and notarized if configured), an
-// AppImage on Linux, a .zip on Windows.
+// AppImage on Linux, a .zip and an installer on Windows.
 int cmd_package(const Args& a) {
   std::string error;
   const auto c = load_for_build(a, error);
@@ -729,6 +734,14 @@ int cmd_package(const Args& a) {
   if (!pkg::run("tar -a -c -f " + pkg::quote(zip.string()) + " -C " + pkg::quote(out_dir.string()) + " " + pkg::quote(built->root.filename().string()), &out))
     return fail("couldn't make the zip:\n" + out);
   say("made " + zip.string());
+  if (pkg::find_inno_setup().empty()) {
+    say("to make an installer too, install Inno Setup (winget install JRSoftware.InnoSetup) and run this again");
+  } else {
+    const fs::path setup = out_dir / (base + "-Setup.exe");
+    if (!pkg::make_installer(built->root, built->launcher, *c, icon_file(out_dir, *c), setup, error)) return fail(error);
+    say("made " + setup.string());
+    say("neither is signed, so Windows may warn people the first time they open one");
+  }
 #else
   std::string arch;
   pkg::run("uname -m", &arch);

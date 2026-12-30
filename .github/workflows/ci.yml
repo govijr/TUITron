@@ -113,7 +113,11 @@ jobs:
         run: cmake -S . -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:RUNNER_TEMP\vcpkg\scripts\buildsystems\vcpkg.cmake"
       - name: Build
         run: cmake --build build --config Release
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
       - name: Test
+        env:
+          AXTUI_TEST_INSTALLER: 1  # its absence is a failure here
         run: ctest --test-dir build -C Release --output-on-failure --timeout 300
       - uses: actions/upload-artifact@v4
         if: always()

@@ -170,8 +170,24 @@ axtui notarize --check                       # staple it once accepted; exits 3 
 ```
 
 `axtui package --no-wait` uploads without waiting too. `--sign`, `--profile`, `--notarize` and `--no-notarize`
-override the config for one run. On Linux `package` makes an AppImage (needs `appimagetool`), and on Windows a zip;
-code signing there isn't done yet.
+override the config for one run. On Linux `package` makes an AppImage (needs `appimagetool`).
+On Windows it makes a zip and an installer: see below.
+
+### On Windows
+
+`axtui build` puts `app.icon` (the same `.png` as elsewhere) and the app's name and version inside the `.exe`, so Explorer,
+the taskbar, the tray and Task Manager show them.
+
+`axtui package` makes `My-TUI-1.0.0.zip`, and, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later on your machine
+(`winget install JRSoftware.InnoSetup`), `My-TUI-1.0.0-Setup.exe`. The installer:
+
+- installs for the current user, into `%LOCALAPPDATA%\Programs`, so it doesn't ask for an administrator;
+- adds a Start menu entry, and offers a desktop icon and, for tray apps, opening at sign-in;
+- closes the app if it's open and replaces it, when it's a newer version;
+- uninstalls from Settings > Apps. Files the app itself made elsewhere stay.
+
+Don't change `app.id` between versions: it's how Windows knows they're the same app. `axtui` doesn't sign either file yet, so
+SmartScreen may warn people. If you have a certificate, sign them with `signtool`.
 
 ## Updates
 

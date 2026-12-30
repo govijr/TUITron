@@ -54,5 +54,7 @@ if(Python3_FOUND)
   if(WIN32)
     # The real window, on the desktop: run with nobody using the mouse and keyboard.
     add_test(NAME windows_app COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/windows_app_test.py $<TARGET_FILE:axtui_cli> ${CMAKE_BINARY_DIR}/shots)
+    add_test(NAME windows_package COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/windows_package_test.py $<TARGET_FILE:axtui_cli> ${CMAKE_BINARY_DIR}/shots)
+    set_tests_properties(windows_app windows_package PROPERTIES RUN_SERIAL ON ENVIRONMENT "PYTHONUTF8=1")
   endif()
 endif()
