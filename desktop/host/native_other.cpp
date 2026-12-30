@@ -20,6 +20,7 @@ bool ask_permission(SDL_Window* window, const std::string& title, const std::str
   int chosen = 0;
   return SDL_ShowMessageBox(&box, &chosen) && chosen == 1;
 }
+void set_window_dark(SDL_Window*, bool) {}
 void set_reply(Reply) {}
 std::vector<std::string> native_features() { return {"dialog", "window", "copy", "title"}; }
 void set_menus(const tuitron::wire::Value&) {}

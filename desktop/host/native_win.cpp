@@ -410,6 +410,11 @@ void install_menu(const std::string& app_name, MenuHooks hooks) {
 }
 std::string font_file_for(char32_t) { return ""; }
 
+void set_window_dark(SDL_Window* window, bool dark) {
+  const BOOL on = dark;
+  DwmSetWindowAttribute(handle(window), 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &on, sizeof on);
+}
+
 TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float, std::function<bool(float, float)> draggable) {
   g_window = handle(window);
   SetWindowSubclass(g_window, window_proc, 1, 0);

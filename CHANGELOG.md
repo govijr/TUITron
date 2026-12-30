@@ -27,6 +27,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Windows: apps update themselves from the same signed feed as on macOS and Linux ([docs/updates.md](docs/updates.md)).
 
 ### Fixed
+- The window's title and buttons could be the same colour as the app's background. They now suit it.
 - Windows: names and paths with letters outside English came out garbled.
 - Windows: the window never noticed that its program had ended; tools installed as `.cmd` files (npm's) couldn't be started;
   opening an app also opened a console; and the title was the program's path.

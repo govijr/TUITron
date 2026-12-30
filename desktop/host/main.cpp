@@ -353,6 +353,11 @@ class App {
     }
     if (o_.menubar) o_.titlebar = Titlebar::None;
     band_ = std::max(30.0f, renderer_->cell_h() / density + 2 * std::max(o_.padding, 6.0f));
+    // Native bars keep the system's look; the others are drawn on the app's own background.
+#if defined(__APPLE__)
+    if (o_.titlebar != Titlebar::Native)
+#endif
+      set_window_dark(window_, 299 * o_.background.r + 587 * o_.background.g + 114 * o_.background.b < 128 * 1000);
     titlebar_ = style_titlebar(window_, o_.titlebar, band_, [this](float x, float y) { return draggable(x, y); });
 
     // Size the window to the requested grid.

@@ -98,6 +98,10 @@ struct TitlebarArea {
 // removes the window's frame.
 TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float band, std::function<bool(float, float)> draggable);
 
+// Tells the system whether the window is dark, so the title and buttons on it can be seen: the app's background has
+// nothing to do with whether the user's system is light or dark.
+void set_window_dark(SDL_Window* window, bool dark);
+
 // The file of an installed font that has a glyph for `c`, for characters the terminal's fonts don't have (symbols,
 // scripts, Nerd Font icons). Empty if none is found, or where the OS can't say (only macOS asks it so far).
 std::string font_file_for(char32_t c);

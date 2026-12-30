@@ -200,6 +200,11 @@ void double_click(NSWindow* w) {
 
 }  // namespace
 
+void set_window_dark(SDL_Window* window, bool dark) {
+  NSWindow* w = (__bridge NSWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
+  w.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+}
+
 TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float band, std::function<bool(float, float)> draggable) {
   TitlebarArea area;
   if (style == Titlebar::Native) return area;
