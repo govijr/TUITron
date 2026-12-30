@@ -9,20 +9,19 @@
 //!
 //! In any other terminal `connect` still gives an `App`: `available()` is false, its calls do nothing, and `events` is
 //! closed.
-#![cfg(unix)]
-
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::io::{BufRead, BufReader, Write};
-use std::os::fd::FromRawFd;
-use std::os::unix::net::UnixStream;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+type Reader = Box<dyn Read + Send>;
+type Writer = Box<dyn Write + Send>;
+
 #[derive(Default)]
 struct State {
-    stream: Option<UnixStream>,
+    writer: Option<Writer>,
     features: HashSet<String>,
     waiting: HashMap<String, Sender<Value>>,
     next: u64,
@@ -38,25 +37,38 @@ pub struct App {
 /// Connects to the window, or gives an `App` whose calls do nothing. Call it once, before starting other threads: it
 /// changes the environment.
 pub fn connect() -> App {
-    let fd = std::env::var("AXTUI_DIRECT").ok().and_then(|v| v.parse::<i32>().ok()).filter(|fd| *fd >= 3);
+    let ends = std::env::var("AXTUI_DIRECT").ok().and_then(|place| open(&place));
     std::env::remove_var("AXTUI_DIRECT"); // so programs this one starts don't use it too
-    // SAFETY: the window opened this descriptor for this program, and nothing else here owns it. Cloning makes a copy
-    // that closes when another program is started; the original is dropped.
-    let stream = fd.and_then(|fd| unsafe { UnixStream::from_raw_fd(fd) }.try_clone().ok());
-    start(stream)
+    start(ends)
 }
 
-fn start(stream: Option<UnixStream>) -> App {
+#[cfg(unix)]
+fn open(place: &str) -> Option<(Reader, Writer)> {
+    use std::os::{fd::FromRawFd, unix::net::UnixStream};
+    let fd = place.parse::<i32>().ok().filter(|fd| *fd >= 3)?;
+    // SAFETY: the window opened this descriptor for this program, and nothing else here owns it. Cloning makes copies
+    // that close when another program is started; the original is dropped.
+    let stream = unsafe { UnixStream::from_raw_fd(fd) };
+    Some((Box::new(stream.try_clone().ok()?), Box::new(stream.try_clone().ok()?)))
+}
+
+/// A pair of named pipes, one for each direction.
+#[cfg(windows)]
+fn open(place: &str) -> Option<(Reader, Writer)> {
+    let reader = std::fs::File::open(format!("{place}-out")).ok()?;
+    let writer = std::fs::OpenOptions::new().write(true).open(format!("{place}-in")).ok()?;
+    Some((Box::new(reader), Box::new(writer)))
+}
+
+fn start(ends: Option<(Reader, Writer)>) -> App {
     let state = Arc::new(Mutex::new(State::default()));
     let (events_in, events) = channel();
-    if let Some(mut stream) = stream {
-        if let Ok(reader) = stream.try_clone() {
-            let (ready_in, ready) = channel();
-            let (shared, writer) = (state.clone(), stream.try_clone().ok());
+    if let Some((reader, mut writer)) = ends {
+        let (ready_in, ready) = channel();
+        if writer.write_all(b"{\"t\":\"hello\",\"version\":1,\"draw\":false}\n").is_ok() {
+            let shared = state.clone();
             std::thread::spawn(move || read(reader, writer, shared, events_in, ready_in));
-            if stream.write_all(b"{\"t\":\"hello\",\"version\":1,\"draw\":false}\n").is_ok() {
-                let _ = ready.recv_timeout(Duration::from_secs(2));
-            }
+            let _ = ready.recv_timeout(Duration::from_secs(2));
         }
     }
     App { events, state }
@@ -64,7 +76,7 @@ fn start(stream: Option<UnixStream>) -> App {
 
 impl App {
     pub fn available(&self) -> bool {
-        self.state.lock().unwrap().stream.is_some()
+        self.state.lock().unwrap().writer.is_some()
     }
 
     /// Sends any message: "menu", "badge", "progress", "notify", "settings", "window"… False if this window doesn't
@@ -75,7 +87,7 @@ impl App {
             return false;
         }
         fields["t"] = json!(t);
-        state.stream.as_mut().is_some_and(|s| s.write_all(format!("{fields}\n").as_bytes()).is_ok())
+        state.writer.as_mut().is_some_and(|s| s.write_all(format!("{fields}\n").as_bytes()).is_ok())
     }
 
     /// Asks for a file and waits. `kind` is "open", "save" or "folder". No paths means the user chose none.
@@ -102,7 +114,8 @@ impl App {
     }
 }
 
-fn read(reader: UnixStream, mut writer: Option<UnixStream>, state: Arc<Mutex<State>>, events: Sender<Value>, ready: Sender<()>) {
+fn read(reader: Reader, writer: Writer, state: Arc<Mutex<State>>, events: Sender<Value>, ready: Sender<()>) {
+    let mut writer = Some(writer);
     for line in BufReader::new(reader).lines().map_while(Result::ok) {
         let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
         match m["t"].as_str().unwrap_or("") {
@@ -110,7 +123,7 @@ fn read(reader: UnixStream, mut writer: Option<UnixStream>, state: Arc<Mutex<Sta
                 let mut state = state.lock().unwrap();
                 state.features = m["features"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(String::from)).collect();
                 if let Some(w) = writer.take() {
-                    state.stream = Some(w);
+                    state.writer = Some(w);
                 }
                 let _ = ready.send(());
             }
@@ -127,7 +140,7 @@ fn read(reader: UnixStream, mut writer: Option<UnixStream>, state: Arc<Mutex<Sta
         }
     }
     let mut state = state.lock().unwrap();
-    state.stream = None;
+    state.writer = None;
     state.features.clear();
     state.waiting.clear(); // whoever waits is told by the channel closing
 }
@@ -136,8 +149,10 @@ fn read(reader: UnixStream, mut writer: Option<UnixStream>, state: Arc<Mutex<Sta
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     #[test]
     fn talks_to_a_window() {
+        use std::os::unix::net::UnixStream;
         let (ours, theirs) = UnixStream::pair().unwrap();
         let window = std::thread::spawn(move || {
             let mut out = theirs.try_clone().unwrap();
@@ -150,7 +165,7 @@ mod tests {
             let asked = next();
             writeln!(out, "{}", json!({"t": "dialog", "id": asked["id"], "paths": ["/a"]})).unwrap();
         });
-        let app = start(Some(ours));
+        let app = start(Some((Box::new(ours.try_clone().unwrap()), Box::new(ours))));
         assert!(app.available());
         assert!(app.send("badge", json!({"text": "3"})));
         assert!(!app.send("progress", json!({"value": 0.5}))); // not in this window's features

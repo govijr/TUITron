@@ -322,7 +322,8 @@ int cmd_mcp(const Args& a) {
   const auto host = find_host(error);
   if (!host) return fail(error);
 #if defined(_WIN32)
-  return fail("agents can't use apps on Windows yet");
+  const std::wstring h = host->wstring(), cfg = fs::absolute(a.config).wstring();
+  return static_cast<int>(_wspawnl(_P_WAIT, h.c_str(), (L"\"" + h + L"\"").c_str(), L"--config", (L"\"" + cfg + L"\"").c_str(), L"--mcp", nullptr));
 #else
   const std::string h = host->string(), config = fs::absolute(a.config).string();
   execl(h.c_str(), h.c_str(), "--config", config.c_str(), "--mcp", static_cast<char*>(nullptr));

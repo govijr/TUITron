@@ -116,6 +116,26 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure --timeout 300
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: build/shots
+      - uses: actions/upload-artifact@v4
         with:
           name: axtui-windows
           path: build/bin/
+
+  # The native API's clients that the tests above don't run.
+  clients:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Go
+        working-directory: clients/go
+        run: go vet ./...
+      - name: Rust
+        working-directory: clients/rust
+        run: cargo test

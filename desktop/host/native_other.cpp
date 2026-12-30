@@ -1,4 +1,4 @@
-// No menu bar on Linux and Windows yet: the commands have keyboard shortcuts.
+// Linux: no menu bar yet: the commands have keyboard shortcuts.
 #include "native.hpp"
 
 namespace axhost {

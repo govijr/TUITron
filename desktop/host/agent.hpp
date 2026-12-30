@@ -2,7 +2,7 @@
 // (docs/agents.md). Two halves:
 //   Agents    in the app: a private socket, and the user's say over who gets in
 //   run_mcp   what the agent starts: an MCP server on stdin and stdout that passes calls to the socket
-// Off unless axtui.toml turns it on. POSIX only for now.
+// Off unless axtui.toml turns it on.
 #pragma once
 
 #include <functional>
@@ -14,7 +14,7 @@
 
 namespace axhost {
 
-// Where an app listens: ~/.axtui/run/<app id>.sock.
+// Where an app listens: ~/.axtui/run/<app id>.sock, or a named pipe on Windows.
 std::string agent_socket(const std::string& app_id);
 
 class Agents {
@@ -32,7 +32,6 @@ class Agents {
   Agents(const Agents&) = delete;
   Agents& operator=(const Agents&) = delete;
 
-  static bool available();
   // False, with the reason, if it can't listen (another copy of the app does already, say).
   bool listen(const std::string& path, std::string& error);
 

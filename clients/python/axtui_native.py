@@ -17,23 +17,26 @@ import threading
 
 def connect(timeout=2.0):
     """Connects to the window, or returns an app whose calls do nothing. Call it once, early on."""
-    fd = os.environ.pop("AXTUI_DIRECT", None)  # so programs this one starts don't use it too
-    if not fd or os.name != "posix":
-        return App(None)
+    where = os.environ.pop("AXTUI_DIRECT", None)  # so programs this one starts don't use it too
+    if not where:
+        return App(None, None)
     try:
-        os.set_inheritable(int(fd), False)
-        return App(socket.socket(fileno=int(fd)), timeout)
+        if os.name == "nt":  # a pair of named pipes
+            return App(open(where + "-out", "rb"), open(where + "-in", "wb", buffering=0), timeout)
+        os.set_inheritable(int(where), False)
+        sock = socket.socket(fileno=int(where))
+        return App(sock.makefile("rb"), sock.makefile("wb", buffering=0), timeout)
     except (OSError, ValueError):
-        return App(None)
+        return App(None, None)
 
 
 class App:
-    def __init__(self, sock, timeout=2.0):
+    def __init__(self, reader, writer, timeout=2.0):
         self.available = False
         self.features = frozenset()
-        self._sock, self._handlers, self._waiting = sock, {}, {}
+        self._reader, self._writer, self._handlers, self._waiting = reader, writer, {}, {}
         self._ids, self._lock, self._ready = itertools.count(1), threading.Lock(), threading.Event()
-        if sock:
+        if reader:
             threading.Thread(target=self._read, daemon=True).start()
             self._send({"t": "hello", "version": 1, "draw": False})
             self._ready.wait(timeout)
@@ -94,14 +97,16 @@ class App:
     def _send(self, message):
         try:
             with self._lock:
-                self._sock.sendall((json.dumps(message) + "\n").encode())
+                data = memoryview((json.dumps(message) + "\n").encode())
+                while data:
+                    data = data[self._writer.write(data):]
             return True
         except OSError:
             return False
 
     def _read(self):
         try:
-            for line in self._sock.makefile(encoding="utf-8"):
+            for line in self._reader:
                 m = json.loads(line)
                 t = m.get("t")
                 if t == "hello":

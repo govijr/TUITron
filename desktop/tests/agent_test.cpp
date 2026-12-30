@@ -1,9 +1,11 @@
 // Agents: the app's side (host/agent.cpp) and the MCP server an agent starts (host/mcp.cpp), over a real socket,
 // with a made-up app in place of the window.
+#if !defined(_WIN32)
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+#endif
 
 #include <atomic>
 #include <chrono>
@@ -111,9 +113,13 @@ static bool says(const Value& answer, const char* text) { return axtui::wire::du
 int main() {
   key_tests();
 
+#if defined(_WIN32)
+  const std::string path = agent_socket("com.example.fake-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+#else
   std::string tmpl = "/tmp/axtui-agent-XXXXXX";  // short: a socket's path can't be long
   CHECK(mkdtemp(tmpl.data()) != nullptr);
   const std::string path = tmpl + "/run/com.example.fake.sock";
+#endif
   std::string error;
 
   // Nobody home.
@@ -126,9 +132,11 @@ int main() {
   {
     Fake app(true);
     CHECK(app.agents.listen(path, error));
+#if !defined(_WIN32)
     struct stat st{};
     CHECK(stat((tmpl + "/run").c_str(), &st) == 0 && (st.st_mode & 0777) == 0700);
     CHECK(stat(path.c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);
+#endif
     Fake second(true);
     CHECK(!second.agents.listen(path, error));  // and it leaves the first one's socket alone
 
@@ -143,12 +151,14 @@ int main() {
     CHECK(!failed(a[5]) && failed(a[6]) && failed(a[7]));
 
     // The agent has gone, and a new one is asked about again.
-    for (int i = 0; i < 200 && app.agents.connected(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    for (int i = 0; i < 200 && app.agents.connected(); ++i) app.agents.pump(), std::this_thread::sleep_for(std::chrono::milliseconds(5));
     CHECK(!app.agents.connected());
     talk(&app, path, {hello("Another"), tool(1, "read_screen")});
     CHECK(app.asked == 2 && app.asked_name == "Another");
   }
+#if !defined(_WIN32)
   CHECK(!std::filesystem::exists(path));
+#endif
 
   {
     // Refused: nothing happens, and it isn't asked again, by this agent or by one that connects anew.
@@ -160,6 +170,7 @@ int main() {
     CHECK(failed(a[1]) && app.asked == 1 && app.line == "ready" && !app.agents.connected());
   }
 
+#if !defined(_WIN32)
   {
     // Disconnected by the user: the next call has to ask again.
     Fake app(true);
@@ -184,6 +195,7 @@ int main() {
   }
 
   std::filesystem::remove_all(tmpl);
+#endif
   std::printf(failures ? "%d failed\n" : "all passed\n", failures);
   return failures != 0;
 }

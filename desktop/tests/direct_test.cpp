@@ -89,7 +89,7 @@ static void native_tests() {
 
 static void link_tests() {
   Direct d([] {});
-  CHECK(Direct::available() && d.child_fd() >= 0);
+  CHECK(d.channel() == "3" && d.child_fd() >= 0);
   const int program_fd = dup(d.child_fd());
   d.started();
 

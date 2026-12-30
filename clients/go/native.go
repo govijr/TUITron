@@ -12,10 +12,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
-	"strconv"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -28,7 +27,7 @@ type App struct {
 	Events <-chan M
 
 	mu       sync.Mutex
-	file     *os.File
+	writer   io.Writer
 	features map[string]bool
 	waiting  map[string]chan M
 	next     int
@@ -38,17 +37,16 @@ type App struct {
 func Connect() *App {
 	events := make(chan M, 64)
 	app := &App{Events: events, waiting: map[string]chan M{}}
-	fd, err := strconv.Atoi(os.Getenv("AXTUI_DIRECT"))
+	where := os.Getenv("AXTUI_DIRECT")
 	os.Unsetenv("AXTUI_DIRECT") // so programs this one starts don't use it too
-	if err != nil || fd < 3 {
+	reader, writer, err := open(where)
+	if err != nil {
 		close(events)
 		return app
 	}
-	syscall.CloseOnExec(fd)
-	file := os.NewFile(uintptr(fd), "axtui")
 	ready := make(chan struct{})
-	go app.read(file, events, ready)
-	if _, err := file.WriteString("{\"t\":\"hello\",\"version\":1,\"draw\":false}\n"); err != nil {
+	go app.read(reader, writer, events, ready)
+	if _, err := io.WriteString(writer, "{\"t\":\"hello\",\"version\":1,\"draw\":false}\n"); err != nil {
 		return app
 	}
 	select {
@@ -62,7 +60,7 @@ func Connect() *App {
 func (a *App) Available() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.file != nil
+	return a.writer != nil
 }
 
 // Send sends any message: "menu", "badge", "progress", "notify", "settings", "window"… It returns false if this window
@@ -70,7 +68,7 @@ func (a *App) Available() bool {
 func (a *App) Send(t string, fields M) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.file == nil || !a.features[t] {
+	if a.writer == nil || !a.features[t] {
 		return false
 	}
 	m := M{}
@@ -82,7 +80,7 @@ func (a *App) Send(t string, fields M) bool {
 	if err != nil {
 		return false
 	}
-	_, err = a.file.Write(append(line, '\n'))
+	_, err = a.writer.Write(append(line, '\n'))
 	return err == nil
 }
 
@@ -115,9 +113,9 @@ func (a *App) Dialog(kind string, options M) ([]string, error) {
 	return paths, nil
 }
 
-func (a *App) read(file *os.File, events chan M, ready chan struct{}) {
+func (a *App) read(reader io.Reader, writer io.Writer, events chan M, ready chan struct{}) {
 	defer close(events)
-	lines := bufio.NewScanner(file)
+	lines := bufio.NewScanner(reader)
 	lines.Buffer(nil, 16<<20)
 	for lines.Scan() {
 		var m M
@@ -127,8 +125,8 @@ func (a *App) read(file *os.File, events chan M, ready chan struct{}) {
 		switch t, _ := m["t"].(string); t {
 		case "hello":
 			a.mu.Lock()
-			first := a.file == nil
-			a.file, a.features = file, map[string]bool{}
+			first := a.writer == nil
+			a.writer, a.features = writer, map[string]bool{}
 			names, _ := m["features"].([]any)
 			for _, n := range names {
 				if s, ok := n.(string); ok {
@@ -155,7 +153,7 @@ func (a *App) read(file *os.File, events chan M, ready chan struct{}) {
 		}
 	}
 	a.mu.Lock()
-	a.file = nil
+	a.writer = nil
 	for id, answer := range a.waiting {
 		answer <- M{}
 		delete(a.waiting, id)

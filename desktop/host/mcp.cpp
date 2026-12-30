@@ -8,7 +8,9 @@
 
 #include "agent.hpp"
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#include "win.hpp"
+#else
 #include <cerrno>
 #include <cstring>
 #include <sys/socket.h>
@@ -20,31 +22,124 @@ namespace axhost {
 
 using axtui::wire::Value;
 
-#if defined(_WIN32)
-int run_mcp(const std::string&, const std::string&, const std::string&, std::istream&, std::ostream&) { return 1; }
-#else
-
 namespace {
+
+// One connection to the app. Whoever calls waits for the answer before calling again, so plain blocking reads and
+// writes do.
+#if defined(_WIN32)
+class Wire {
+ public:
+  ~Wire() { close(); }
+  bool open() const { return pipe_ != INVALID_HANDLE_VALUE; }
+  bool connect(const std::string& path) {
+    const std::wstring name = widen(path);
+    // Every instance may be busy for a moment, while one is made ready for its next client.
+    for (int i = 0; i < 20; ++i) {
+      // Identification only: the other end can see who this is, and can't act as them.
+      pipe_ = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+      if (open() || GetLastError() != ERROR_PIPE_BUSY) break;
+      WaitNamedPipeW(name.c_str(), 100);
+    }
+    if (open() && !ours()) close();
+    return open();
+  }
+  bool write(const char* data, size_t len) {
+    while (len > 0) {
+      DWORD n = 0;
+      if (!WriteFile(pipe_, data, static_cast<DWORD>(len), &n, nullptr)) return false;
+      data += n, len -= n;
+    }
+    return true;
+  }
+  size_t read(char* buf, size_t len) {
+    DWORD n = 0;
+    return ReadFile(pipe_, buf, static_cast<DWORD>(len), &n, nullptr) ? n : 0;
+  }
+  void close() {
+    if (open()) CloseHandle(pipe_);
+    pipe_ = INVALID_HANDLE_VALUE;
+  }
+
+ private:
+  // Whether this user's program made the pipe: anyone can make one with a name they've guessed.
+  bool ours() const {
+    ULONG pid = 0;
+    if (!GetNamedPipeServerProcessId(pipe_, &pid)) return false;
+    const HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!p) return false;
+    const std::string user = user_of(p);
+    CloseHandle(p);
+    return !user.empty() && user == user_of(GetCurrentProcess());
+  }
+  HANDLE pipe_ = INVALID_HANDLE_VALUE;
+};
+#else
+class Wire {
+ public:
+  ~Wire() { close(); }
+  bool open() const { return fd_ >= 0; }
+  bool connect(const std::string& path) {
+    sockaddr_un a{};
+    a.sun_family = AF_UNIX;
+    if (path.empty() || path.size() >= sizeof a.sun_path) return false;
+    std::memcpy(a.sun_path, path.c_str(), path.size() + 1);
+    fd_ = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd_ < 0) return false;
+#if defined(SO_NOSIGPIPE)
+    const int one = 1;
+    setsockopt(fd_, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+    if (::connect(fd_, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0) close();
+    return open();
+  }
+  bool write(const char* data, size_t len) {
+    while (len > 0) {
+      const ssize_t n = ::send(fd_, data, len,
+#if defined(MSG_NOSIGNAL)
+                               MSG_NOSIGNAL
+#else
+                               0
+#endif
+      );
+      if (n < 0 && errno == EINTR) continue;
+      if (n <= 0) return false;
+      data += n, len -= static_cast<size_t>(n);
+    }
+    return true;
+  }
+  size_t read(char* buf, size_t len) {
+    ssize_t n;
+    do n = ::recv(fd_, buf, len, 0);
+    while (n < 0 && errno == EINTR);
+    return n > 0 ? static_cast<size_t>(n) : 0;
+  }
+  void close() {
+    if (open()) ::close(fd_);
+    fd_ = -1;
+  }
+
+ private:
+  int fd_ = -1;
+};
+#endif
 
 class Link {
  public:
   Link(std::string app, std::string path) : app_(std::move(app)), path_(std::move(path)) {}
-  ~Link() { drop(); }
   std::string client = "An agent";
 
   // The tool's result, or {"error": …}.
   Value call(const std::string& tool, const Value& args) {
-    if (fd_ < 0 && !connect()) return error(app_ + " isn't open. Ask the user to open it, then try again.");
+    if (!wire_.open() && !connect()) return error(app_ + " isn't open. Ask the user to open it, then try again.");
     const int id = ++id_;
     if (!send(Value::message("call").set("id", id).set("tool", tool).set("args", args))) return gone();
     for (;;) {
       std::string line;
       while (!lines_.next(line)) {
         char buf[16 * 1024];
-        const ssize_t n = ::recv(fd_, buf, sizeof buf, 0);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return gone();
-        lines_.feed(buf, static_cast<size_t>(n));
+        const size_t n = wire_.read(buf, sizeof buf);
+        if (n == 0) return gone();
+        lines_.feed(buf, n);
       }
       Value m;
       if (!axtui::wire::parse(line, m) || m.type() != "result" || static_cast<int>(m.num("id")) != id) continue;
@@ -60,44 +155,22 @@ class Link {
     return error(app_ + " closed, or its user disconnected agents.");
   }
   void drop() {
-    if (fd_ >= 0) ::close(fd_);
-    fd_ = -1;
+    wire_.close();
     lines_ = axtui::wire::Lines();
   }
   bool connect() {
-    sockaddr_un a{};
-    a.sun_family = AF_UNIX;
-    if (path_.empty() || path_.size() >= sizeof a.sun_path) return false;
-    std::memcpy(a.sun_path, path_.c_str(), path_.size() + 1);
-    fd_ = ::socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd_ < 0) return false;
-#if defined(SO_NOSIGPIPE)
-    const int one = 1;
-    setsockopt(fd_, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
-#endif
-    if (::connect(fd_, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0 && send(Value::message("hello").set("name", client))) return true;
+    if (wire_.connect(path_) && send(Value::message("hello").set("name", client))) return true;
     drop();
     return false;
   }
   bool send(const Value& m) {
     const std::string line = axtui::wire::dump(m) + "\n";
-    for (size_t at = 0; at < line.size();) {
-      const ssize_t n = ::send(fd_, line.data() + at, line.size() - at,
-#if defined(MSG_NOSIGNAL)
-                               MSG_NOSIGNAL
-#else
-                               0
-#endif
-      );
-      if (n < 0 && errno == EINTR) continue;
-      if (n <= 0) return false;
-      at += static_cast<size_t>(n);
-    }
-    return true;
+    return wire_.write(line.data(), line.size());
   }
 
   std::string app_, path_;
-  int fd_ = -1, id_ = 0;
+  Wire wire_;
+  int id_ = 0;
   axtui::wire::Lines lines_;
 };
 
@@ -220,7 +293,5 @@ int run_mcp(const std::string& app_name, const std::string& version, const std::
   }
   return 0;
 }
-
-#endif
 
 }  // namespace axhost

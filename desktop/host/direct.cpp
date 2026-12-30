@@ -5,7 +5,10 @@
 #include <cstdlib>
 #include <filesystem>
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#include "win.hpp"
+#include <bcrypt.h>
+#else
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/mman.h>
@@ -17,31 +20,69 @@ namespace axhost {
 
 using axtui::wire::Value;
 
-#if defined(_WIN32)
-
-Direct::Direct(std::function<void()> wake) : wake_(std::move(wake)) {}
-Direct::~Direct() = default;
-bool Direct::available() { return false; }
-void Direct::started() {}
-std::vector<Value> Direct::pump(bool& changed) {
-  changed = false;
-  return {};
-}
-void Direct::resize(const Metrics&) {}
-std::vector<Direct::Rect> Direct::rects(const Value&) const { return {}; }
-void Direct::presented(const Value&) {}
-void Direct::send(const Value&) {}
-void Direct::read_loop() {}
-void Direct::flush() {}
-void Direct::drop_surface() {}
-
-#else
-
 namespace {
 constexpr int kVersion = 1;
 }
 
-bool Direct::available() { return true; }
+#if defined(_WIN32)
+
+Direct::Direct(std::function<void()> wake) : wake_(std::move(wake)) {
+  // A name nobody can guess, though only this user could open it anyway.
+  unsigned char random[16];
+  if (BCryptGenRandom(nullptr, random, sizeof random, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return;
+  std::string name = "\\\\.\\pipe\\axtui-";
+  for (unsigned char c : random) name += "0123456789abcdef"[c >> 4], name += "0123456789abcdef"[c & 15];
+  from_ = std::make_unique<Endpoint>(wake_), to_ = std::make_unique<Endpoint>(wake_);
+  std::string error;
+  if (from_->listen(name + "-in", 1, error) && to_->listen(name + "-out", 1, error)) pipe_ = name;
+}
+Direct::~Direct() = default;
+std::string Direct::channel() const { return pipe_; }
+void Direct::started() {}
+void Direct::read_loop() {}
+void Direct::drop_surface() {}
+void Direct::resize(const Metrics& m) { metrics_ = m; }
+
+std::vector<Value> Direct::pump(bool& changed) {
+  changed = false;
+  if (pipe_.empty()) return {};
+  for (const auto& c : to_->take()) {
+    if (c.closed && c.client == to_client_) to_client_ = 0;
+    else if (!c.closed && c.data.empty()) to_client_ = c.client;
+  }
+  std::vector<Value> out;
+  for (const auto& c : from_->take()) {
+    if (c.closed) {
+      native_ = false;
+      outbox_.clear();
+    } else if (c.data.empty()) {
+      lines_ = axtui::wire::Lines();
+    } else {
+      lines_.feed(c.data.data(), c.data.size());
+      read_lines(out, changed);
+    }
+  }
+  flush();
+  return out;
+}
+
+// What's sent before the program has opened its reading end waits for it.
+void Direct::flush() {
+  if (!to_client_ || outbox_.empty()) return;
+  to_->send(to_client_, outbox_);
+  outbox_.clear();
+}
+
+void Direct::send(const Value& message) {
+  if (pipe_.empty()) return;
+  outbox_ += axtui::wire::dump(message) + "\n";
+  flush();
+  if (outbox_.size() > (1u << 20)) outbox_.clear();
+}
+
+#else
+
+std::string Direct::channel() const { return child_ >= 0 ? "3" : ""; }
 
 Direct::Direct(std::function<void()> wake) : wake_(std::move(wake)) {
   int fds[2];
@@ -104,41 +145,7 @@ std::vector<Value> Direct::pump(bool& changed) {
   }
   lines_.feed(chunk.data(), chunk.size());
   std::vector<Value> out;
-  std::string line;
-  while (lines_.next(line)) {
-    Value m;
-    if (!axtui::wire::parse(line, m) || m.kind != Value::Kind::Object) continue;  // not ours to fix: skip it
-    const std::string t = m.type();
-    if (t == "hello") {
-      if (m.num("version") < 1) continue;
-      auto welcome = Value::message("hello").set("version", kVersion);
-      auto features = Value::array();
-      for (const auto& f : features_) features.items.emplace_back(f);
-      welcome.set("features", std::move(features));
-      if (!m.flag("draw", true)) {
-        native_ = true;
-        send(welcome);
-      } else if (!active_) {
-        active_ = changed = true;
-        send(welcome);
-        // A fresh surface for the program, even if the window hasn't changed.
-        const Metrics m2 = metrics_;
-        metrics_ = {};
-        if (m2.width > 0) resize(m2);
-      }
-    } else if (t == "end") {
-      // The program is done drawing, but the socket stays open (a shell started it, say): the
-      // terminal shows again, and a later hello, from it or another program, starts over.
-      native_ = false;
-      if (active_) {
-        active_ = false, changed = true;
-        drop_surface();
-        metrics_.width = 0;  // the next hello gets a fresh surface
-      }
-    } else if (connected()) {
-      out.push_back(std::move(m));
-    }
-  }
+  read_lines(out, changed);
   if (closed_) native_ = false;
   if (closed_ && active_) {
     active_ = false, changed = true;
@@ -193,26 +200,6 @@ void Direct::resize(const Metrics& m) {
            .set("foreground", m.foreground));
 }
 
-std::vector<Direct::Rect> Direct::rects(const Value& present) const {
-  std::vector<Rect> out;
-  if (!surface_.pixels || static_cast<uint64_t>(present.num("generation")) != surface_.generation) return out;
-  const Value* list = present.get("rects");
-  if (!list || list->kind != Value::Kind::Array) return out;
-  for (const Value& r : list->items) {
-    if (r.kind != Value::Kind::Array || r.items.size() != 4) continue;
-    int v[4];
-    for (int k = 0; k < 4; ++k) v[k] = static_cast<int>(r.items[k].n);
-    const int x0 = std::clamp(v[0], 0, surface_.width), y0 = std::clamp(v[1], 0, surface_.height);
-    const int x1 = std::clamp(v[0] + std::max(0, v[2]), 0, surface_.width), y1 = std::clamp(v[1] + std::max(0, v[3]), 0, surface_.height);
-    if (x1 > x0 && y1 > y0) out.push_back({x0, y0, x1 - x0, y1 - y0});
-  }
-  return out;
-}
-
-void Direct::presented(const Value& present) {
-  send(Value::message("presented").set("generation", present.num("generation")));
-}
-
 void Direct::send(const Value& message) {
   if (fd_ < 0 || closed_) return;
   outbox_ += axtui::wire::dump(message);
@@ -237,5 +224,67 @@ void Direct::flush() {
 }
 
 #endif
+
+// The lines that have arrived: hello and end are handled here, and the rest is for the window.
+void Direct::read_lines(std::vector<Value>& out, bool& changed) {
+  std::string line;
+  while (lines_.next(line)) {
+    Value m;
+    if (!axtui::wire::parse(line, m) || m.kind != Value::Kind::Object) continue;  // not ours to fix: skip it
+    const std::string t = m.type();
+    if (t == "hello") {
+      if (m.num("version") < 1) continue;
+      auto welcome = Value::message("hello").set("version", kVersion);
+      auto features = Value::array();
+      for (const auto& f : features_) features.items.emplace_back(f);
+      welcome.set("features", std::move(features));
+#if defined(_WIN32)
+      if (m.flag("draw", true)) continue;  // it gives up waiting, and draws in its terminal
+#endif
+      if (!m.flag("draw", true)) {
+        native_ = true;
+        send(welcome);
+      } else if (!active_) {
+        active_ = changed = true;
+        send(welcome);
+        // A fresh surface for the program, even if the window hasn't changed.
+        const Metrics m2 = metrics_;
+        metrics_ = {};
+        if (m2.width > 0) resize(m2);
+      }
+    } else if (t == "end") {
+      // The program is done drawing, but the socket stays open (a shell started it, say): the
+      // terminal shows again, and a later hello, from it or another program, starts over.
+      native_ = false;
+      if (active_) {
+        active_ = false, changed = true;
+        drop_surface();
+        metrics_.width = 0;  // the next hello gets a fresh surface
+      }
+    } else if (connected()) {
+      out.push_back(std::move(m));
+    }
+  }
+}
+
+std::vector<Direct::Rect> Direct::rects(const Value& present) const {
+  std::vector<Rect> out;
+  if (!surface_.pixels || static_cast<uint64_t>(present.num("generation")) != surface_.generation) return out;
+  const Value* list = present.get("rects");
+  if (!list || list->kind != Value::Kind::Array) return out;
+  for (const Value& r : list->items) {
+    if (r.kind != Value::Kind::Array || r.items.size() != 4) continue;
+    int v[4];
+    for (int k = 0; k < 4; ++k) v[k] = static_cast<int>(r.items[k].n);
+    const int x0 = std::clamp(v[0], 0, surface_.width), y0 = std::clamp(v[1], 0, surface_.height);
+    const int x1 = std::clamp(v[0] + std::max(0, v[2]), 0, surface_.width), y1 = std::clamp(v[1] + std::max(0, v[3]), 0, surface_.height);
+    if (x1 > x0 && y1 > y0) out.push_back({x0, y0, x1 - x0, y1 - y0});
+  }
+  return out;
+}
+
+void Direct::presented(const Value& present) {
+  send(Value::message("presented").set("generation", present.num("generation")));
+}
 
 }  // namespace axhost

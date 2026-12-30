@@ -44,4 +44,15 @@ std::optional<KeyCombo> parse_keys(const std::string& text) {
   }
 }
 
+KeyCombo local_keys(KeyCombo k) {
+#if !defined(__APPLE__)
+  if (k.cmd) {
+    k.cmd = false;
+    if (k.shift) k.alt = true;
+    k.ctrl = k.shift = true;
+  }
+#endif
+  return k;
+}
+
 }  // namespace axhost

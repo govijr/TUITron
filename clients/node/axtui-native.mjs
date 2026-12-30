@@ -8,18 +8,20 @@
 // In any other terminal connect() still gives an app: its `available` is false and its calls do nothing. No
 // dependencies, so it can be copied into a project. It doesn't keep the process running by itself.
 import { EventEmitter } from 'node:events'
-import { Socket } from 'node:net'
+import { Socket, connect as open } from 'node:net'
 
 class App extends EventEmitter {
   available = false
   features = new Set()
-  #socket
+  #reader
+  #writer
   #waiting = new Map()
   #next = 1
 
-  constructor(socket) {
+  constructor(reader, writer) {
     super()
-    this.#socket = socket
+    this.#reader = reader
+    this.#writer = writer
   }
 
   // Events: 'menu', 'notify', 'setting' and 'close', each with its message.
@@ -40,7 +42,7 @@ class App extends EventEmitter {
   /** Any message, including ones this file doesn't know. True if this window acts on it. */
   send(t, fields = {}) {
     if (!this.available || !this.features.has(t)) return false
-    this.#socket.write(JSON.stringify({ t, ...fields }) + '\n')
+    this.#writer.write(JSON.stringify({ t, ...fields }) + '\n')
     return true
   }
 
@@ -48,7 +50,7 @@ class App extends EventEmitter {
     const id = `dialog-${this.#next++}`
     return new Promise((resolve, reject) => {
       if (!this.send('dialog', { ...options, id, kind })) return resolve([])
-      this.#socket.ref() // an open dialog does keep the process running
+      this.#reader.ref() // an open dialog does keep the process running
       this.#waiting.set(id, (m) => (m.error ? reject(new Error(m.error)) : resolve(m.paths ?? [])))
     })
   }
@@ -57,7 +59,7 @@ class App extends EventEmitter {
     if (m.t === 'dialog' && this.#waiting.has(m.id)) {
       this.#waiting.get(m.id)(m)
       this.#waiting.delete(m.id)
-      if (!this.#waiting.size) this.#socket.unref()
+      if (!this.#waiting.size) this.#reader.unref()
     } else if (['menu', 'notify', 'setting', 'close'].includes(m.t)) this.emit(m.t, m)
   }
 
@@ -70,22 +72,24 @@ class App extends EventEmitter {
 
 /** Connects to the window, or gives an app whose calls do nothing. Call it once, early on. */
 export function connect(timeout = 2000) {
-  const fd = Number(process.env.AXTUI_DIRECT)
+  const where = process.env.AXTUI_DIRECT ?? ''
   delete process.env.AXTUI_DIRECT // so programs this one starts don't use it too
-  if (!Number.isInteger(fd) || fd < 3) return Promise.resolve(new App(null))
+  const pipes = where.startsWith('\\\\') // on Windows, a pair of named pipes; elsewhere, a descriptor
+  if (!pipes && !(Number(where) >= 3)) return Promise.resolve(new App())
   return new Promise((resolve) => {
-    let socket
+    let reader, writer
     try {
-      socket = new Socket({ fd, readable: true, writable: true })
+      if (pipes) [reader, writer] = [open(where + '-out'), open(where + '-in')]
+      else reader = writer = new Socket({ fd: Number(where), readable: true, writable: true })
     } catch {
-      return resolve(new App(null))
+      return resolve(new App())
     }
-    const app = new App(socket)
+    const app = new App(reader, writer)
     let buffer = ''
     const timer = setTimeout(() => resolve(app), timeout)
     const gone = () => { app._gone(); clearTimeout(timer); resolve(app) }
-    socket.setEncoding('utf8')
-    socket.on('data', (chunk) => {
+    reader.setEncoding('utf8')
+    reader.on('data', (chunk) => {
       buffer += chunk
       const lines = buffer.split('\n')
       buffer = lines.pop()
@@ -95,13 +99,13 @@ export function connect(timeout = 2000) {
           app.features = new Set(m.features ?? [])
           app.available = true
           clearTimeout(timer)
-          socket.unref()
+          reader.unref()
+          writer.unref()
           resolve(app)
         } else app._receive(m)
       }
     })
-    socket.on('error', gone)
-    socket.on('close', gone)
-    socket.write('{"t":"hello","version":1,"draw":false}\n')
+    for (const s of new Set([reader, writer])) s.on('error', gone).on('close', gone)
+    writer.write('{"t":"hello","version":1,"draw":false}\n')
   })
 }

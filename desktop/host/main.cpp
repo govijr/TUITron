@@ -23,7 +23,12 @@
 #include <thread>
 #include <vector>
 
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+
+#include "win.hpp"
+#else
 #include <csignal>
 #include <unistd.h>
 #endif
@@ -339,7 +344,7 @@ class App {
     // The title bar. For inline and none, the band at the top is the program's first row with room around it.
     const float display = SDL_GetWindowDisplayScale(window_), density = SDL_GetWindowPixelDensity(window_);
     if (o_.menubar && !start_menubar(window_, o_.title, o_.menubar_icon)) {
-      std::fprintf(stderr, "axtui-host: window.mode = \"menubar\" only works on macOS so far; opening a window\n");
+      std::fprintf(stderr, "axtui-host: window.mode = \"menubar\" only works on macOS and Windows so far; opening a window\n");
       o_.menubar = false;
     }
     if (o_.menubar) o_.titlebar = Titlebar::None;
@@ -367,7 +372,7 @@ class App {
     menu.enabled = [this](Command c) { return enabled(c); };
     updates_ = std::make_unique<Updates>(o_.update, o_.title, o_.id, o_.version);
     menu.updates = updates_->enabled();
-    menu.agents = o_.agent && Agents::available();
+    menu.agents = o_.agent;
     install_menu(o_.title, std::move(menu));
     updates_->start();
 
@@ -442,9 +447,9 @@ class App {
       const float covered = titlebar_.controls * SDL_GetWindowPixelDensity(window_) - static_cast<float>(layout_.left);
       spawn.env.push_back({"AXTUI_TITLEBAR_COLS", std::to_string(static_cast<int>(std::ceil(covered / renderer_->cell_w())))});
     }
-    if (Direct::available() && direct_->child_fd() >= 0) {
+    if (const std::string channel = direct_->channel(); !channel.empty()) {
       spawn.fd3 = direct_->child_fd();
-      spawn.env.push_back({"AXTUI_DIRECT", "3"});
+      spawn.env.push_back({"AXTUI_DIRECT", channel});
     }
     if (!session_->start(spawn, error)) return false;
     direct_->started();
@@ -472,7 +477,7 @@ class App {
 
   void toggle() {
     // Clicking the icon while the dropdown is open has just closed it, by taking the focus: leave it closed.
-    if (hidden_ && SDL_GetTicks() - hidden_at_ < 250) return;
+    if (hidden_ && SDL_GetTicks() - hidden_at_ < 300) return;
     if (hidden_ || (!o_.menubar && !focused_)) show();
     else hide();
   }
@@ -663,9 +668,12 @@ class App {
     const bool primary = (e.mod & SDL_KMOD_CTRL) && (e.mod & SDL_KMOD_SHIFT) && !(e.mod & SDL_KMOD_ALT);
     const bool from_menu = false;
 #endif
-    // A program's own menu items: the menu runs them.
+    // A program's own menu items. On macOS the menu runs them.
     if (e.down && !menu_keys_.empty())
-      if (const KeyCombo k = combo_of(e); std::find(menu_keys_.begin(), menu_keys_.end(), k) != menu_keys_.end()) return true;
+      if (const KeyCombo k = combo_of(e); std::find(menu_keys_.begin(), menu_keys_.end(), k) != menu_keys_.end()) {
+        if (!from_menu && !e.repeat) run_command_for(k);
+        return true;
+      }
     if (!primary || !e.down) return false;
     std::optional<Command> c;
     switch (e.key) {
@@ -681,6 +689,15 @@ class App {
       case SDLK_PLUS:  // Cmd-Shift-= isn't a menu shortcut, so it's handled here everywhere
         perform(Command::ZoomIn);
         return true;
+      // Where there's no app menu to find these in.
+      case SDLK_COMMA:
+        if (from_menu || !settings_) return from_menu;
+        c = Command::Settings;
+        break;
+      case SDLK_D:
+        if (from_menu || !agent_shown_) return false;
+        c = Command::DisconnectAgents;
+        break;
       case SDLK_H:
         return from_menu;  // Hide, on macOS
       default:
@@ -900,9 +917,20 @@ class App {
     menus_ = m;
     menu_keys_.clear();
     each_command([&](const std::string&, const axtui::wire::Value& item) {
-      if (const auto k = parse_keys(item.str("key")); k && k->modified()) menu_keys_.push_back(*k);
+      if (const auto k = parse_keys(item.str("key")); k && k->modified()) menu_keys_.push_back(local_keys(*k));
     });
     set_menus(m);
+  }
+
+  // The first item with this shortcut, if it can be used now.
+  void run_command_for(const KeyCombo& keys) {
+    std::optional<std::string> id;
+    bool on = false;
+    each_command([&](const std::string&, const axtui::wire::Value& item) {
+      const auto k = parse_keys(item.str("key"));
+      if (!id && k && local_keys(*k) == keys) id = item.str("id"), on = item.flag("enabled", true);
+    });
+    if (id && on) direct_->send(axtui::wire::Value::message("menu").set("id", *id));
   }
 
   // Every item in the program's menus, with its menu's title.
@@ -984,10 +1012,6 @@ class App {
   // ---- Agents ----
 
   void start_agents() {
-    if (!Agents::available()) {
-      std::fprintf(stderr, "axtui-host: agents can't use apps on this system yet\n");
-      return;
-    }
     Agents::App app;
     app.approve = [this](const std::string& name) { return approve_agent(name); };
     app.call = [this](const std::string& tool, const axtui::wire::Value& args) { return agent_call(tool, args); };
@@ -1509,6 +1533,14 @@ class App {
 }  // namespace
 
 int main(int argc, char** argv) {
+#if defined(_WIN32)
+  // This is a window's program, so what --help and errors say needs the console it was started from, if any.
+  if (!GetStdHandle(STD_OUTPUT_HANDLE) && AttachConsole(ATTACH_PARENT_PROCESS)) {
+    FILE* f = nullptr;
+    freopen_s(&f, "CONOUT$", "w", stdout);
+    freopen_s(&f, "CONOUT$", "w", stderr);
+  }
+#endif
   if (const char* path = std::getenv("AXTUI_HOST_LOG")) g_log = std::fopen(path, "a");
   auto options = parse(argc, argv);
   if (!options) return 2;
@@ -1517,6 +1549,10 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "axtui-host: %s doesn't let agents in: its axtui.toml needs [agent] enabled = true\n", options->title.c_str());
       return 1;
     }
+#if defined(_WIN32)
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     return run_mcp(options->title, options->version, agent_socket(options->id), std::cin, std::cout);
   }
   return App(std::move(*options)).run();

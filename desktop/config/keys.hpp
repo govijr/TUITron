@@ -19,4 +19,8 @@ struct KeyCombo {
 // Nothing if it isn't one. A capital letter alone means Shift with it; the + key is written "plus".
 std::optional<KeyCombo> parse_keys(const std::string& text);
 
+// The same keys as they're pressed on this system. Off the Mac there's no Cmd, and Ctrl with a letter belongs to the
+// program, so Cmd is Ctrl+Shift, as for the window's own shortcuts; Cmd+Shift is Ctrl+Alt+Shift.
+KeyCombo local_keys(KeyCombo keys);
+
 }  // namespace axhost
