@@ -1,8 +1,8 @@
-#include "axtui/text.hpp"
+#include "tuitron/text.hpp"
 
 #include <cstdio>
 
-namespace axtui {
+namespace tuitron {
 
 char32_t decode(std::string_view s, size_t& i) {
   auto byte = [&](size_t k) { return static_cast<unsigned char>(s[k]); };
@@ -129,4 +129,4 @@ std::string base64(std::string_view s) {
   return o;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

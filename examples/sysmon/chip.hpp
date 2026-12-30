@@ -2,18 +2,18 @@
 #pragma once
 #include <string>
 
-#include "axtui/canvas.hpp"
-#include "axtui/node.hpp"
+#include "tuitron/canvas.hpp"
+#include "tuitron/node.hpp"
 
 namespace sysmon {
 
 struct Chip {
   std::string label;
-  axtui::Color fill, ink;
+  tuitron::Color fill, ink;
 };
 
 // Draws the chip into `r`, with its label in the middle, cut to fit.
-void draw_chip(axtui::Paint& p, axtui::Rect r, const Chip& c, float radius);
+void draw_chip(tuitron::Paint& p, tuitron::Rect r, const Chip& c, float radius);
 
 // `s` cut to at most `cols` columns, keeping whole characters.
 std::string fit_label(const std::string& s, int cols);

@@ -1,10 +1,10 @@
 // Linux: no menu bar yet: the commands have keyboard shortcuts.
 #include "native.hpp"
 
-namespace axhost {
+namespace tuihost {
 void install_menu(const std::string&, MenuHooks) {}
 bool notify(const std::string&, const std::string&) { return false; }
-bool notify(const axtui::wire::Value&) { return false; }
+bool notify(const tuitron::wire::Value&) { return false; }
 bool ask_permission(SDL_Window* window, const std::string& title, const std::string& text) {
   const SDL_MessageBoxButtonData buttons[] = {
       {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Don't Allow"},
@@ -22,10 +22,10 @@ bool ask_permission(SDL_Window* window, const std::string& title, const std::str
 }
 void set_reply(Reply) {}
 std::vector<std::string> native_features() { return {"dialog", "window", "copy", "title"}; }
-void set_menus(const axtui::wire::Value&) {}
+void set_menus(const tuitron::wire::Value&) {}
 void set_badge(const std::string&) {}
 void set_progress(double) {}
-void set_settings(const axtui::wire::Value&) {}
+void set_settings(const tuitron::wire::Value&) {}
 void open_settings() {}
 void clear_native() {}
 bool start_menubar(SDL_Window*, const std::string&, const std::string&) { return false; }
@@ -55,4 +55,4 @@ TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float, std::func
   }
   return {};
 }
-}  // namespace axhost
+}  // namespace tuihost

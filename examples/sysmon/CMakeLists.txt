@@ -6,8 +6,8 @@
 cmake_minimum_required(VERSION 3.20)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   project(sysmon VERSION 0.1.0 LANGUAGES CXX)
-  include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/AxtuiDefaults.cmake)
-  axtui_library()
+  include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/TuitronDefaults.cmake)
+  tuitron_library()
   enable_testing()
 endif()
 
@@ -16,10 +16,10 @@ endif()
 add_library(sysmon_core STATIC sample.cpp model.cpp live.cpp format.cpp chip.cpp dashboard.cpp detail.cpp wall.cpp
   bench.cpp bench_file.cpp bench_cli.cpp)
 target_include_directories(sysmon_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(sysmon_core PUBLIC axtui)
+target_link_libraries(sysmon_core PUBLIC tuitron)
 add_executable(sysmon main.cpp)
 target_link_libraries(sysmon PRIVATE sysmon_core)
-axtui_defaults(sysmon_core sysmon)
+tuitron_defaults(sysmon_core sysmon)
 
 if(BUILD_TESTING OR CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   add_executable(sysmon_test tests/sysmon_test.cpp)

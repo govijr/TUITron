@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "axtui/ui.hpp"
+#include "tuitron/ui.hpp"
 #include "model.hpp"
 
 namespace sysmon {
@@ -31,9 +31,9 @@ const char* sort_name(Sort by);
 // The processes worth a row, biggest first by `by`. The pointers are into `r`.
 std::vector<const ProcessRate*> ranked(const Rates& r, Sort by);
 
-axtui::Node detail_view(axtui::Ui& ui, const Rates& r, DashState& st);
+tuitron::Node detail_view(tuitron::Ui& ui, const Rates& r, DashState& st);
 
 // Keeps `r` alive while the node is used.
-axtui::Node dashboard(axtui::Ui& ui, const Rates& r, DashState& st, bool paused);
+tuitron::Node dashboard(tuitron::Ui& ui, const Rates& r, DashState& st, bool paused);
 
 }  // namespace sysmon

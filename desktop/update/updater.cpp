@@ -21,7 +21,7 @@ extern char** environ;
 #include <mach-o/dyld.h>
 #endif
 
-namespace axhost::update {
+namespace tuihost::update {
 
 namespace {
 
@@ -113,7 +113,7 @@ bool download(const std::string& url, const fs::path& to, uint64_t limit, bool a
   curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
   curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
   curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https");
-  curl_easy_setopt(curl, CURLOPT_USERAGENT, "axtui-updater/0.1");
+  curl_easy_setopt(curl, CURLOPT_USERAGENT, "tuitron-updater/0.1");
   curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
   curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
@@ -156,11 +156,11 @@ std::optional<fs::path> current_app(std::string& why) {
   }
   for (fs::path dir = p.parent_path(); !dir.empty() && dir != dir.root_path(); dir = dir.parent_path())
     if (dir.extension() == ".app") return dir;
-  why = "it isn't running as an app (axtui build makes one)";
+  why = "it isn't running as an app (tuitron build makes one)";
   return std::nullopt;
 #else
   if (const char* image = std::getenv("APPIMAGE"); image && *image) return fs::path(image);
-  why = "only the AppImage (axtui package) can update itself";
+  why = "only the AppImage (tuitron package) can update itself";
   return std::nullopt;
 #endif
 }
@@ -292,4 +292,4 @@ bool relaunch(const fs::path& app) {
 }
 #endif
 
-}  // namespace axhost::update
+}  // namespace tuihost::update

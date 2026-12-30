@@ -1,10 +1,10 @@
-# fix-storage as a desktop app. It draws with kitty graphics, which AXTUI Desktop shows, so it looks the same as in
+# fix-storage as a desktop app. It draws with kitty graphics, which TUItron Desktop shows, so it looks the same as in
 # Ghostty or kitty. It runs the `fix-storage` you have installed; nothing is bundled.
-# axtui run --config demos/fix-storage/axtui.toml
+# tuitron run --config demos/fix-storage/tuitron.toml
 
 [app]
 name = "fix-storage"
-id = "dev.axtui.demo.fix-storage"
+id = "dev.tuitron.demo.fix-storage"
 version = "0.1.0"
 icon = "icon.png"
 command = ["fix-storage"]

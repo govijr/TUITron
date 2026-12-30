@@ -3,15 +3,15 @@
 #include <cctype>
 #include <vector>
 
-#include "axtui/wire.hpp"
+#include "tuitron/wire.hpp"
 
-namespace axhost::update {
+namespace tuihost::update {
 
-using axtui::wire::Value;
+using tuitron::wire::Value;
 
 std::optional<Feed> parse_feed(const std::string& json, std::string& error) {
   Value v;
-  if (!axtui::wire::parse(json, v) || v.kind != Value::Kind::Object) {
+  if (!tuitron::wire::parse(json, v) || v.kind != Value::Kind::Object) {
     error = "the update feed isn't valid JSON";
     return std::nullopt;
   }
@@ -34,7 +34,7 @@ std::optional<Feed> parse_feed(const std::string& json, std::string& error) {
 }
 
 std::string to_json(const Feed& f) {
-  using axtui::wire::dump;
+  using tuitron::wire::dump;
   // One platform per line, so a change to the feed reads well in a diff.
   std::string out = "{\n  \"version\": " + dump(f.version);
   if (!f.notes.empty()) out += ",\n  \"notes\": " + dump(f.notes);
@@ -50,7 +50,7 @@ std::string to_json(const Feed& f) {
 }
 
 std::string signed_trailer(const std::string& app_id, const std::string& version, const std::string& platform) {
-  return "\naxtui-update-v1\nid=" + app_id + "\nversion=" + version + "\nplatform=" + platform + "\n";
+  return "\ntuitron-update-v1\nid=" + app_id + "\nversion=" + version + "\nplatform=" + platform + "\n";
 }
 
 std::string platform() {
@@ -130,4 +130,4 @@ int compare_versions(const std::string& a, const std::string& b) {
   return xa.size() == xb.size() ? 0 : xa.size() < xb.size() ? -1 : 1;
 }
 
-}  // namespace axhost::update
+}  // namespace tuihost::update

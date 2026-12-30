@@ -1,6 +1,6 @@
-"""What axtui init writes, and what axtui build says about an app that can't run elsewhere.
+"""What tuitron init writes, and what tuitron build says about an app that can't run elsewhere.
 
-cli_test.py path/to/axtui
+cli_test.py path/to/tuitron
 """
 import os
 import pathlib
@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-AXTUI = os.path.abspath(sys.argv[1])
+TUITRON = os.path.abspath(sys.argv[1])
 failures = 0
 
 
@@ -21,17 +21,17 @@ def check(ok, what):
         print("failed:", what)
 
 
-def axtui(folder, *args):
-    r = subprocess.run([AXTUI, *args], cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=60)
+def tuitron(folder, *args):
+    r = subprocess.run([TUITRON, *args], cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=60)
     return r.returncode, r.stdout, r.stderr
 
 
 def init(folder, *args):
-    code, out, err = axtui(folder, "init", "--force", *args)
+    code, out, err = tuitron(folder, "init", "--force", *args)
     check(code == 0, f"init {args}: {err}")
-    code, out, err = axtui(folder, "check")
+    code, out, err = tuitron(folder, "check")
     check(code == 0, f"check after init {args}: {err}")
-    return (folder / "axtui.toml").read_text(encoding="utf-8")
+    return (folder / "tuitron.toml").read_text(encoding="utf-8")
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -53,36 +53,36 @@ with tempfile.TemporaryDirectory() as tmp:
     check('exec = "tool"' in t and 'args = ["--fast"]' in t, t)
     # The menu bar, the global shortcut and agents.
     t = init(folder, "htop")
-    config = folder / "axtui.toml"
+    config = folder / "tuitron.toml"
     extra = '[window]\nmode = "menubar"\nhotkey = "cmd+shift+g"\n'
     config.write_text(t.replace("[window]\n", extra) + "\n[agent]\nenabled = true\n", encoding="utf-8")
-    code, out, err = axtui(folder, "check")
+    code, out, err = tuitron(folder, "check")
     check(code == 0 and 'mode = "menubar"' in out and "cmd+shift+g" in out and "[agent]\nenabled = true" in out, out + err)
     if sys.platform == "darwin":
-        code, _, err = axtui(folder, "build")
+        code, _, err = tuitron(folder, "build")
         plist = plistlib.loads((next((folder / "dist").glob("*.app")) / "Contents" / "Info.plist").read_bytes())
         check(code == 0 and plist.get("LSUIElement") is True, f"a menu bar app has no Dock icon: {err}")
     for good, bad in [("menubar", "tray"), ("cmd+shift+g", "shift+g"), ("cmd+shift+g", "cmd+")]:
         config.write_text(t.replace("[window]\n", extra.replace(good, bad)), encoding="utf-8")
-        check(axtui(folder, "check")[0] == 1, f"{bad} is refused")
+        check(tuitron(folder, "check")[0] == 1, f"{bad} is refused")
     config.write_text(t, encoding="utf-8")
     if os.name == "posix":
-        r = subprocess.run([AXTUI, "mcp"], cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        r = subprocess.run([TUITRON, "mcp"], cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
         check(r.returncode == 1 and "[agent] enabled = true" in r.stderr, f"agents are off by default: {r.stderr}")
 
-    code, _, err = axtui(folder, "init", "htop")
+    code, _, err = tuitron(folder, "init", "htop")
     check(code == 1 and "already exists" in err, "init doesn't overwrite")
 
     if os.name == "posix":
         init(folder, "tool")
-        code, _, err = axtui(folder, "build")  # tool: a Python script
+        code, _, err = tuitron(folder, "build")  # tool: a Python script
         check(code == 0 and "runs python3, which isn't inside it" in err, f"build of a script: {err}")
         init(folder, "python3", "-m", "mytui")
-        code, _, err = axtui(folder, "build")
+        code, _, err = tuitron(folder, "build")
         check(code == 0 and "runs python3, which isn't inside it" in err, f"build of a command: {err}")
         (folder / "tool").write_text("#!/bin/sh\n")
         init(folder, "tool")
-        code, _, err = axtui(folder, "build")
+        code, _, err = tuitron(folder, "build")
         check(code == 0 and "isn't inside it" not in err, f"build of a shell script: {err}")
 
     if sys.platform == "darwin":

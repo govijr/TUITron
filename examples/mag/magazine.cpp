@@ -4,13 +4,13 @@
 #include <chrono>
 #include <cmath>
 
-#include "axtui/text.hpp"
+#include "tuitron/text.hpp"
 
 namespace mag {
 
-using axtui::Item;
-using axtui::LaidLine;
-using axtui::Run;
+using tuitron::Item;
+using tuitron::LaidLine;
+using tuitron::Run;
 
 struct Magazine::Shape {  // something text flows around
   bool circle = false;
@@ -61,11 +61,11 @@ namespace {
 Prepared tracked(const std::string& s, Face* f, Color c, float tracking) {
   std::string caps;
   for (size_t i = 0; i < s.size();) {
-    char32_t ch = axtui::decode(s, i);
+    char32_t ch = tuitron::decode(s, i);
     if (ch < 128) ch = static_cast<char32_t>(std::toupper(static_cast<int>(ch)));
-    axtui::append_utf8(caps, ch);
+    tuitron::append_utf8(caps, ch);
   }
-  const Prepared words = axtui::prepare({{caps, f, c}});
+  const Prepared words = tuitron::prepare({{caps, f, c}});
   Prepared out;
   for (const Item& it : words.items) {
     if (it.type != Item::Type::Box || it.text.empty()) {
@@ -81,7 +81,7 @@ Prepared tracked(const std::string& s, Face* f, Color c, float tracking) {
         out.items.push_back(gap);
       }
       Item letter = it;
-      letter.text = std::string(axtui::next_cluster(it.text, i).bytes);
+      letter.text = std::string(tuitron::next_cluster(it.text, i).bytes);
       letter.width = f->measure(letter.text);
       out.items.push_back(letter);
     }
@@ -107,7 +107,7 @@ void Magazine::measure(float width, float ch, const Theme& theme, const Settings
   t.px = px;
   t.title_px = title_px;
   t.bg = theme.bg;
-  using FS = axtui::FaceStyle;
+  using FS = tuitron::FaceStyle;
   const auto& serif = families_.serif;
   const auto& sans = families_.sans;
   const auto& display = families_.display;
@@ -152,9 +152,9 @@ void Magazine::measure(float width, float ch, const Theme& theme, const Settings
     return out;
   };
   t.kicker_p = tracked(article_.kicker, t.kicker.get(), t.accent, std::round(t.kicker->px() * 0.16f));
-  t.title_p = axtui::prepare({{article_.title, t.title.get(), t.strong}});
-  t.deck_p = axtui::prepare({{article_.deck, t.deck.get(), t.ink}});
-  t.byline_p = axtui::prepare({{article_.byline, t.byline.get(), t.muted}});
+  t.title_p = tuitron::prepare({{article_.title, t.title.get(), t.strong}});
+  t.deck_p = tuitron::prepare({{article_.deck, t.deck.get(), t.ink}});
+  t.byline_p = tuitron::prepare({{article_.byline, t.byline.get(), t.muted}});
 
   t.blocks.clear();
   t.drop_block = -1;
@@ -171,9 +171,9 @@ void Magazine::measure(float width, float ch, const Theme& theme, const Settings
           // The drop cap: the first letter, with an opening quote before it if there is one.
           std::string& s = text[0].text;
           size_t at = 0;
-          t.drop_letter = std::string(axtui::next_cluster(s, at).bytes);
+          t.drop_letter = std::string(tuitron::next_cluster(s, at).bytes);
           if (at < s.size() && (t.drop_letter == "“" || t.drop_letter == "‘"))
-            t.drop_letter += std::string(axtui::next_cluster(s, at).bytes);
+            t.drop_letter += std::string(tuitron::next_cluster(s, at).bytes);
           s.erase(0, at);
           t.drop_block = static_cast<long>(i);
         } else if (before == Block::Kind::Paragraph) {
@@ -194,7 +194,7 @@ void Magazine::measure(float width, float ch, const Theme& theme, const Settings
       case Block::Kind::Break:
         break;
     }
-    t.blocks.push_back(axtui::prepare(r, indent));
+    t.blocks.push_back(tuitron::prepare(r, indent));
     if (b.kind != Block::Kind::Quote) before = b.kind;
   }
 }
@@ -301,18 +301,18 @@ void Magazine::flow(const Settings& s, std::vector<Anchor>* anchors) {
   auto set = [&](const Prepared& p, Cursor& c, Justify how, bool body) {
     std::vector<Slot> slots;
     Cursor gen = c;
-    const axtui::Widths widths = [&](int i) {
+    const tuitron::Widths widths = [&](int i) {
       while (static_cast<int>(slots.size()) <= i) slots.push_back(next_slot(gen));
       return slots[static_cast<size_t>(i)].w;
     };
-    const std::vector<LaidLine> lines = axtui::break_lines(p, widths, how);
+    const std::vector<LaidLine> lines = tuitron::break_lines(p, widths, how);
     for (size_t i = 0; i < lines.size(); ++i) {
       const Slot& sl = slots[i];
       Page& pg = page_at(sl.page);
       const float base = sl.y + t.base_off;
       const float ratio = how == Justify::Ragged || lines[i].last ? 0 : lines[i].ratio;
       float prev_end = -1;
-      axtui::place(p, lines[i], how, [&](float x, const Item& it) {
+      tuitron::place(p, lines[i], how, [&](float x, const Item& it) {
         const float at = sl.x + x;
         if (s.spacing && prev_end >= 0 && at - prev_end > 0.5f)
           pg.gaps.push_back({{prev_end, sl.y + lh * 0.2f, at - prev_end, lh * 0.62f}, ratio});
@@ -331,12 +331,12 @@ void Magazine::flow(const Settings& s, std::vector<Anchor>* anchors) {
   // Lines of display type, set one under another from `y`; returns where they end.
   auto set_block = [&](const Prepared& p, Face& f, float width, float y, float line_h, bool balance) {
     if (p.items.size() <= 2) return y;
-    const float w = balance ? axtui::balanced_width(p, width) : width;
-    const auto lines = axtui::break_lines(p, [w](int) { return w; }, Justify::Ragged);
+    const float w = balance ? tuitron::balanced_width(p, width) : width;
+    const auto lines = tuitron::break_lines(p, [w](int) { return w; }, Justify::Ragged);
     Page& pg = page_at(0);
     float base = y + f.cap_height();
     for (const LaidLine& l : lines) {
-      axtui::place(p, l, Justify::Ragged, [&](float x, const Item& it) {
+      tuitron::place(p, l, Justify::Ragged, [&](float x, const Item& it) {
         pg.words.push_back({it.face, it.text, t.mx + x, std::round(base), it.color});
       });
       base += line_h;
@@ -380,13 +380,13 @@ void Magazine::flow(const Settings& s, std::vector<Anchor>* anchors) {
       pg.rules.push_back({{std::round(q.r.x + q.r.w * 0.32f), std::round(q.r.bottom() - lh * 0.2f), std::round(q.r.w * 0.36f), rule}, t.accent});
       const Prepared& p = t.blocks[q.block];
       const float inner = q.r.w - t.px * 1.2f;
-      const float w = axtui::balanced_width(p, inner);
-      const auto lines = axtui::break_lines(p, [w](int) { return w; }, Justify::Ragged);
+      const float w = tuitron::balanced_width(p, inner);
+      const auto lines = tuitron::break_lines(p, [w](int) { return w; }, Justify::Ragged);
       const float text_h = static_cast<float>(lines.size()) * t.quote_lh;
       float base = q.r.y + (q.r.h - text_h) / 2 + (t.quote_lh - t.quote->ascent() - t.quote->descent()) / 2 + t.quote->ascent();
       for (const LaidLine& l : lines) {
         const float x0 = q.r.x + (q.r.w - l.natural) / 2;
-        axtui::place(p, l, Justify::Ragged, [&](float x, const Item& it) {
+        tuitron::place(p, l, Justify::Ragged, [&](float x, const Item& it) {
           pg.words.push_back({it.face, it.text, x0 + x, std::round(base), it.color});
         });
         base += t.quote_lh;
@@ -427,9 +427,9 @@ void Magazine::flow(const Settings& s, std::vector<Anchor>* anchors) {
         auto& pic = pictures_[b.path];
         if (!pic) {
           const std::string path = !b.path.empty() && b.path[0] != '/' ? dir_ + "/" + b.path : b.path;
-          pic = std::make_shared<axtui::Picture>(axtui::load_image(path));
+          pic = std::make_shared<tuitron::Picture>(tuitron::load_image(path));
         }
-        const auto caption = axtui::break_lines(p, [&](int) { return t.cw; }, Justify::Ragged);
+        const auto caption = tuitron::break_lines(p, [&](int) { return t.cw; }, Justify::Ragged);
         float ih = 0;
         if (!pic->full().empty())
           ih = std::min(t.cw * static_cast<float>(pic->full().h) / static_cast<float>(pic->full().w), (t.bottom - t.top) * 0.6f);
@@ -444,7 +444,7 @@ void Magazine::flow(const Settings& s, std::vector<Anchor>* anchors) {
         if (ih > 0) pg.pics.push_back({pic, {std::round(x), std::round(c.y), std::round(iw), std::round(ih)}});
         float base = c.y + ih + lh * 0.3f + t.caption->ascent();
         for (const LaidLine& l : caption) {
-          axtui::place(p, l, Justify::Ragged, [&](float dx, const Item& it) {
+          tuitron::place(p, l, Justify::Ragged, [&](float dx, const Item& it) {
             pg.words.push_back({it.face, it.text, x + dx, std::round(base), it.color});
           });
           base += t.caption_lh;
@@ -505,8 +505,8 @@ const Layout& Magazine::compose(float width, float height, float ch, const Theme
       x = std::round(t.col_x(0) + (t.cw - w) / 2);
     }
     const float inner = w - t.px * 1.2f;
-    const float bw = axtui::balanced_width(p, inner);
-    const size_t n = axtui::break_lines(p, [bw](int) { return bw; }, Justify::Ragged).size();
+    const float bw = tuitron::balanced_width(p, inner);
+    const size_t n = tuitron::break_lines(p, [bw](int) { return bw; }, Justify::Ragged).size();
     const int rows = static_cast<int>(std::ceil((static_cast<float>(n) * t.quote_lh + t.lh * 1.3f) / t.lh));
     const float h = static_cast<float>(rows) * t.lh;
     const float top = t.col_top(a.page);

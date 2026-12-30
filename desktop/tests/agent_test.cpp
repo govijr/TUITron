@@ -22,8 +22,8 @@
 #include "agent.hpp"
 #include "keys.hpp"
 
-using namespace axhost;
-using axtui::wire::Value;
+using namespace tuihost;
+using tuitron::wire::Value;
 
 static int failures = 0;
 #define CHECK(x) ((x) ? void() : (void)(++failures, std::printf("%s:%d: failed: %s\n", __FILE__, __LINE__, #x)))
@@ -82,7 +82,7 @@ static Value hello(const char* name) {
 // Sends the requests to an MCP server, running the app's side meanwhile, and returns the answers.
 static std::vector<Value> talk(Fake* app, const std::string& path, const std::vector<Value>& requests) {
   std::stringstream in, out;
-  for (const auto& r : requests) in << axtui::wire::dump(r) << "\n";
+  for (const auto& r : requests) in << tuitron::wire::dump(r) << "\n";
   std::atomic<bool> done{false};
   std::thread server([&] {
     run_mcp("Fake", "1.0", path, in, out);
@@ -96,7 +96,7 @@ static std::vector<Value> talk(Fake* app, const std::string& path, const std::ve
   std::vector<Value> answers;
   for (std::string line; std::getline(out, line);) {
     Value v;
-    CHECK(axtui::wire::parse(line, v));
+    CHECK(tuitron::wire::parse(line, v));
     answers.push_back(std::move(v));
   }
   CHECK(answers.size() == requests.size());
@@ -108,7 +108,7 @@ static bool failed(const Value& answer) {
   const Value* r = answer.get("result");
   return !r || r->flag("isError");
 }
-static bool says(const Value& answer, const char* text) { return axtui::wire::dump(answer).find(text) != std::string::npos; }
+static bool says(const Value& answer, const char* text) { return tuitron::wire::dump(answer).find(text) != std::string::npos; }
 
 int main() {
   key_tests();
@@ -116,7 +116,7 @@ int main() {
 #if defined(_WIN32)
   const std::string path = agent_socket("com.example.fake-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
 #else
-  std::string tmpl = "/tmp/axtui-agent-XXXXXX";  // short: a socket's path can't be long
+  std::string tmpl = "/tmp/tuitron-agent-XXXXXX";  // short: a socket's path can't be long
   CHECK(mkdtemp(tmpl.data()) != nullptr);
   const std::string path = tmpl + "/run/com.example.fake.sock";
 #endif

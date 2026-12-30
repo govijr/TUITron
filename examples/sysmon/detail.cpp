@@ -5,11 +5,11 @@
 #include <string>
 #include <vector>
 
-#include "axtui/axtui.hpp"
+#include "tuitron/tuitron.hpp"
 #include "format.hpp"
 #include "palette.hpp"
 
-using namespace axtui;
+using namespace tuitron;
 namespace sysmon {
 namespace {
 Node chart(Ui& ui, const std::string& title, const std::vector<float>& values, Color color, const std::string& scale) {

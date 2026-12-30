@@ -1,9 +1,9 @@
-#include "axtui/flow.hpp"
+#include "tuitron/flow.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 
@@ -300,4 +300,4 @@ float looseness(const std::vector<LaidLine>& lines) {
   return n ? static_cast<float>(sum / n) : 0;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

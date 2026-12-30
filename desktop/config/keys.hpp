@@ -1,11 +1,11 @@
 // Key combinations written as text: "cmd+shift+g", "ctrl+c", "f5", "enter". Used for the global shortcut in
-// axtui.toml, the menus programs add, and the keys agents press.
+// tuitron.toml, the menus programs add, and the keys agents press.
 #pragma once
 
 #include <optional>
 #include <string>
 
-namespace axhost {
+namespace tuihost {
 
 struct KeyCombo {
   bool cmd = false, ctrl = false, alt = false, shift = false;
@@ -23,4 +23,4 @@ std::optional<KeyCombo> parse_keys(const std::string& text);
 // program, so Cmd is Ctrl+Shift, as for the window's own shortcuts; Cmd+Shift is Ctrl+Alt+Shift.
 KeyCombo local_keys(KeyCombo keys);
 
-}  // namespace axhost
+}  // namespace tuihost

@@ -14,7 +14,7 @@
 #include "selection.hpp"
 #include "session.hpp"
 
-using namespace axhost;
+using namespace tuihost;
 
 static int failures = 0;
 #define CHECK(x) ((x) ? void() : (void)(++failures, std::printf("%s:%d: failed: %s\n", __FILE__, __LINE__, #x)))
@@ -154,7 +154,7 @@ int main() {
 #if defined(_WIN32)
   {
     // Found as a shell would find it: npm's tools are .cmd files, in folders with spaces, and named without the .cmd.
-    const auto dir = std::filesystem::temp_directory_path() / "axtui test dir";
+    const auto dir = std::filesystem::temp_directory_path() / "tuitron test dir";
     std::filesystem::create_directories(dir);
     std::ofstream(dir / "mytool.cmd") << "@echo tool-%~1-%~2\r\n@exit /b 4\r\n";
     Session s({80, 10, 8, 16}, {0, 0, 0}, {255, 255, 255}, {});

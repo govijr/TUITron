@@ -9,7 +9,7 @@
 
 #include "endpoint.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 std::string user_of(HANDLE process) {
   HANDLE token = nullptr;
@@ -240,4 +240,4 @@ void Endpoint::close(int client) {
   SetEvent(p_->nudged);
 }
 
-}  // namespace axhost
+}  // namespace tuihost

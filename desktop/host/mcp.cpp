@@ -18,9 +18,9 @@
 #include <unistd.h>
 #endif
 
-namespace axhost {
+namespace tuihost {
 
-using axtui::wire::Value;
+using tuitron::wire::Value;
 
 namespace {
 
@@ -142,7 +142,7 @@ class Link {
         lines_.feed(buf, n);
       }
       Value m;
-      if (!axtui::wire::parse(line, m) || m.type() != "result" || static_cast<int>(m.num("id")) != id) continue;
+      if (!tuitron::wire::parse(line, m) || m.type() != "result" || static_cast<int>(m.num("id")) != id) continue;
       const Value* result = m.get("result");
       return result ? *result : Value::object();
     }
@@ -156,7 +156,7 @@ class Link {
   }
   void drop() {
     wire_.close();
-    lines_ = axtui::wire::Lines();
+    lines_ = tuitron::wire::Lines();
   }
   bool connect() {
     if (wire_.connect(path_) && send(Value::message("hello").set("name", client))) return true;
@@ -164,14 +164,14 @@ class Link {
     return false;
   }
   bool send(const Value& m) {
-    const std::string line = axtui::wire::dump(m) + "\n";
+    const std::string line = tuitron::wire::dump(m) + "\n";
     return wire_.write(line.data(), line.size());
   }
 
   std::string app_, path_;
   Wire wire_;
   int id_ = 0;
-  axtui::wire::Lines lines_;
+  tuitron::wire::Lines lines_;
 };
 
 Value text(std::string s) { return Value::object().set("type", "text").set("text", std::move(s)); }
@@ -195,7 +195,7 @@ Value settled(Link& link) {
     std::this_thread::sleep_for(60ms);
     Value now = link.call("read_screen", Value::object());
     if (now.get("error")) return now;
-    same = axtui::wire::dump(now) == axtui::wire::dump(last) ? same + 1 : 0;
+    same = tuitron::wire::dump(now) == tuitron::wire::dump(last) ? same + 1 : 0;
     last = std::move(now);
     if (same >= 3) break;
   }
@@ -254,13 +254,13 @@ Value call_tool(Link& link, const std::string& name, const Value& args) {
 int run_mcp(const std::string& app_name, const std::string& version, const std::string& socket_path, std::istream& in, std::ostream& out) {
   Link link(app_name, socket_path);
   Value tools;
-  axtui::wire::parse(kTools, tools);
-  auto send = [&](Value m) { out << axtui::wire::dump(m) << "\n" << std::flush; };
+  tuitron::wire::parse(kTools, tools);
+  auto send = [&](Value m) { out << tuitron::wire::dump(m) << "\n" << std::flush; };
   auto reply = [](const Value& id) { return Value::object().set("jsonrpc", "2.0").set("id", id); };
   for (std::string line; std::getline(in, line);) {
     if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
     Value m;
-    if (!axtui::wire::parse(line, m) || m.kind != Value::Kind::Object) {
+    if (!tuitron::wire::parse(line, m) || m.kind != Value::Kind::Object) {
       send(reply(Value()).set("error", Value::object().set("code", -32700).set("message", "that isn't JSON")));
       continue;
     }
@@ -294,4 +294,4 @@ int run_mcp(const std::string& app_name, const std::string& version, const std::
   return 0;
 }
 
-}  // namespace axhost
+}  // namespace tuihost

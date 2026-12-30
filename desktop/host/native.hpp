@@ -9,10 +9,10 @@
 #include <string>
 #include <vector>
 
-#include "axtui/wire.hpp"
+#include "tuitron/wire.hpp"
 #include "keys.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 enum class Command : int {
   Quit = 1,
@@ -49,7 +49,7 @@ void install_menu(const std::string& app_name, MenuHooks hooks);
 //
 // Each takes the program's own message. What the user does comes back through `reply`, on the main thread.
 
-using Reply = std::function<void(axtui::wire::Value)>;
+using Reply = std::function<void(tuitron::wire::Value)>;
 void set_reply(Reply reply);
 
 // Asks whether to let an agent in, and waits. Only a click on Allow is a yes: Return and Esc both mean no.
@@ -58,13 +58,13 @@ bool ask_permission(SDL_Window* window, const std::string& title, const std::str
 // The names of the messages that do something on this OS.
 std::vector<std::string> native_features();
 // The program's menus, put between View and Window. Replaces the ones before.
-void set_menus(const axtui::wire::Value& message);
+void set_menus(const tuitron::wire::Value& message);
 void set_badge(const std::string& text);
 void set_progress(double value);  // 0 to 1; less than 0 for none
-void set_settings(const axtui::wire::Value& message);
+void set_settings(const tuitron::wire::Value& message);
 void open_settings();
 // A notification that may have an id and buttons, whose clicks are replied.
-bool notify(const axtui::wire::Value& message);
+bool notify(const tuitron::wire::Value& message);
 // The program has gone: takes away everything it added.
 void clear_native();
 
@@ -81,7 +81,7 @@ void hide_app(SDL_Window* window);
 bool other_window_open(SDL_Window* window);
 
 // Shows a desktop notification from the app, which the OS only shows while the app isn't in front.
-// The first time, macOS asks the user whether this app may notify. Needs a bundled app (axtui build);
+// The first time, macOS asks the user whether this app may notify. Needs a bundled app (tuitron build);
 // returns false when it can't be shown.
 bool notify(const std::string& title, const std::string& body);
 
@@ -102,4 +102,4 @@ TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float band, std:
 // scripts, Nerd Font icons). Empty if none is found, or where the OS can't say (only macOS asks it so far).
 std::string font_file_for(char32_t c);
 
-}  // namespace axhost
+}  // namespace tuihost

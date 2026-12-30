@@ -18,7 +18,7 @@
 #include <unistd.h>
 #endif
 
-using namespace axhost;
+using namespace tuihost;
 namespace fs = std::filesystem;
 
 static int failures = 0;
@@ -53,7 +53,7 @@ static fs::path make_archive(const fs::path& work, const std::string& version) {
   write(marker(src / kApp), "version " + version);
   const fs::path archive = work / ("Test-" + version + ".tar.gz");
 #if defined(_WIN32)
-  write(src / kApp / "axtui.toml", "new");
+  write(src / kApp / "tuitron.toml", "new");
   write(src / kApp / "Test.exe", "new");
   write(src / kApp / "app" / "d\xc3\xa9j\xc3\xa0.txt", "new");
   const std::string cmd = "cd /d \"" + (src / kApp).string() + "\" && %SystemRoot%\\System32\\tar.exe -czf ..\\..\\" + archive.filename().string() + " .";
@@ -89,14 +89,14 @@ static void versions() {
 
 int main() {
   versions();
-  const fs::path work = fs::temp_directory_path() / ("axtui-update-test-" + std::to_string(getpid()));
+  const fs::path work = fs::temp_directory_path() / ("tuitron-update-test-" + std::to_string(getpid()));
   fs::remove_all(work);
   const fs::path installed = work / "Applications" / kApp;
   auto reset_app = [&] {
     fs::remove_all(installed);
     write(marker(installed), "version 1.0.0");
 #if defined(_WIN32)
-    write(installed / "axtui.toml", "old");
+    write(installed / "tuitron.toml", "old");
     write(installed / "Test.exe", "old");
     write(installed / "app" / "gone.txt", "old");
     write(installed / "unins000.exe", "not the app's");
@@ -108,7 +108,7 @@ int main() {
   const auto seed = *sign::generate();
   const std::string pub = sign::base64(sign::public_key(seed));
   const std::string platform = update::platform();
-  const std::string id = "dev.axtui.updatetest";
+  const std::string id = "dev.tuitron.updatetest";
 
   const fs::path archive = make_archive(work, "1.1.0");
   auto signature = [&](const fs::path& file, const std::string& version, const std::string& app_id, const sign::Seed& key) {
@@ -177,7 +177,7 @@ int main() {
 #if defined(_WIN32)
     std::set<std::string> names;
     for (const auto& e : fs::directory_iterator(installed)) names.insert(e.path().filename().string());
-    CHECK((names == std::set<std::string>{"Test.exe", "app", "axtui.toml", "unins000.exe", "version.txt"}));
+    CHECK((names == std::set<std::string>{"Test.exe", "app", "tuitron.toml", "unins000.exe", "version.txt"}));
     CHECK(read(installed / "Test.exe") == "new" && !fs::exists(installed / "app" / "gone.txt"));
     CHECK(read(installed / "app" / fs::path(L"d\u00e9j\u00e0.txt")) == "new");
 #endif

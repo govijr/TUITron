@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace axhost {
+namespace tuihost {
 
 namespace {
 // How long a program may hold the screen (mode 2026) before it's drawn anyway.
@@ -13,7 +13,7 @@ constexpr auto kMaxHold = std::chrono::milliseconds(200);
 
 Session::Session(Grid grid, Rgb background, Rgb foreground, Hooks hooks) : grid_(grid), hooks_(std::move(hooks)) {
   if (ghostty_terminal_new(nullptr, &term_, grid_.cols, grid_.rows) != GHOSTTY_SUCCESS) {
-    std::fprintf(stderr, "axtui-host: couldn't create the terminal\n");
+    std::fprintf(stderr, "tuitron-host: couldn't create the terminal\n");
     std::abort();
   }
   ghostty_terminal_resize(term_, grid_.cols, grid_.rows, grid_.cell_w, grid_.cell_h);
@@ -27,7 +27,7 @@ Session::Session(Grid grid, Rgb background, Rgb foreground, Hooks hooks) : grid_
   ghostty_terminal_set(term_, GHOSTTY_TERMINAL_OPT_CLIPBOARD_WRITE, reinterpret_cast<const void*>(&on_clipboard_write));
   // Reads (OSC 52 "?") have no callback, so they're always refused.
   // libghostty-vt keeps 10 MB of kitty images by default; one frame of a full-screen Retina
-  // window drawn by AXTUI is more than that, so older tiles would vanish. Ghostty's own app uses 320 MB.
+  // window drawn by TUItron is more than that, so older tiles would vanish. Ghostty's own app uses 320 MB.
   const uint64_t image_limit = 320ull * 1000 * 1000;
   ghostty_terminal_set(term_, GHOSTTY_TERMINAL_OPT_KITTY_IMAGE_STORAGE_LIMIT, &image_limit);
   const GhosttyColorRgb bg{background.r, background.g, background.b}, fg{foreground.r, foreground.g, foreground.b};
@@ -235,4 +235,4 @@ void Session::on_hold(GhosttyTerminal, void* self, bool held) {
   if (held) s->held_since_ = std::chrono::steady_clock::now();
 }
 
-}  // namespace axhost
+}  // namespace tuihost

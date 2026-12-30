@@ -16,9 +16,9 @@
 #include <strings.h>
 #include <tuple>
 
-#include "axtui/text.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui::ft {
+namespace tuitron::ft {
 
 bool FontRef::operator<(const FontRef& o) const {
   return std::tie(path, index, embolden, slant) < std::tie(o.path, o.index, o.embolden, o.slant);
@@ -393,4 +393,4 @@ Glyph rasterize(const Run& run, int w, int h, float x, int baseline) {
   return out;
 }
 
-}  // namespace axtui::ft
+}  // namespace tuitron::ft

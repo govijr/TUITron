@@ -1,10 +1,10 @@
-#include "axtui/png.hpp"
+#include "tuitron/png.hpp"
 
 #include <zlib.h>
 
 #include <cstdio>
 
-namespace axtui {
+namespace tuitron {
 
 bool write_png(const Canvas& c, const std::string& path) {
   std::string raw;
@@ -35,4 +35,4 @@ bool write_png(const Canvas& c, const std::string& path) {
   return std::fclose(f) == 0 && ok;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

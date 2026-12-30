@@ -1,10 +1,10 @@
-#include "axtui/node.hpp"
+#include "tuitron/node.hpp"
 
 #include <cmath>
 
-#include "axtui/text.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 std::string Line::text() const {
   std::string s;
@@ -396,4 +396,4 @@ std::string join(std::vector<Piece> v) {
   return out;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

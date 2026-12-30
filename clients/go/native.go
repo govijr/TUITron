@@ -1,4 +1,4 @@
-// Package native gives terminal programs running in AXTUI Desktop native desktop features (docs/native-api.md).
+// Package native gives terminal programs running in TUItron Desktop native desktop features (docs/native-api.md).
 //
 //	app := native.Connect()
 //	app.Send("menu", native.M{"menus": []native.M{{"title": "File", "items": []native.M{{"id": "open", "title": "Open…", "key": "cmd+o"}}}}})
@@ -37,8 +37,8 @@ type App struct {
 func Connect() *App {
 	events := make(chan M, 64)
 	app := &App{Events: events, waiting: map[string]chan M{}}
-	where := os.Getenv("AXTUI_DIRECT")
-	os.Unsetenv("AXTUI_DIRECT") // so programs this one starts don't use it too
+	where := os.Getenv("TUITRON_DIRECT")
+	os.Unsetenv("TUITRON_DIRECT") // so programs this one starts don't use it too
 	reader, writer, err := open(where)
 	if err != nil {
 		close(events)

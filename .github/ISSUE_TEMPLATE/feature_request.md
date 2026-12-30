@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Something AXTUI should do
+about: Something TUItron should do
 labels: enhancement
 ---
 

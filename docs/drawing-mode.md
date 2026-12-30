@@ -1,10 +1,10 @@
 # Drawing mode
 
-Drawing mode lets a program draw its own pixels straight into an AXTUI Desktop window. The program and the window share
+Drawing mode lets a program draw its own pixels straight into a TUItron Desktop window. The program and the window share
 memory for the picture, and talk over a socket in JSON lines. Nothing goes through the terminal: no escape codes, no
 compression, no base64.
 
-Programs made with the AXTUI library use it by themselves when they run inside `axtui-host`, and use the kitty graphics
+Programs made with the TUItron library use it by themselves when they run inside `tuitron-host`, and use the kitty graphics
 protocol in other terminals, with no change to their code. Any other program, in any language, can use it by following
 this page. Programs that don't ask for it run in the terminal as before.
 
@@ -13,11 +13,11 @@ This is version 1. POSIX only for now (macOS and Linux); on Windows the host doe
 **Why:** the globe example, animating in a 2560×1395 window on an Apple Silicon Mac, uses 4.4 s of CPU in 10 s this
 way (window and app together) against 11.9 s through the terminal, for the same 285 frames. A terminal frame is
 compressed, base64-encoded, written to the terminal, decoded and decompressed; here the app copies the rows that
-changed and the window uploads them. To compare, `AXTUI_NO_DIRECT=1` makes a library app use the terminal.
+changed and the window uploads them. To compare, `TUITRON_NO_DIRECT=1` makes a library app use the terminal.
 
 ## Connecting
 
-The host starts every program with a socket already open on file descriptor 3 and `AXTUI_DIRECT=3` in its environment.
+The host starts every program with a socket already open on file descriptor 3 and `TUITRON_DIRECT=3` in its environment.
 A program that wants drawing mode sends `hello` on it. Until it does, the window shows the program's terminal as usual. (With `"draw":false` it keeps the terminal and uses only the
 [native API](native-api.md).)
 A program that doesn't want it can ignore both, or close fd 3.
@@ -92,8 +92,8 @@ terminal again. Send `end` before exiting when other programs might still hold t
 started yours: until every copy is closed, the window can't tell that you've gone. After `end`, a new `hello` on the
 same socket starts again with a new surface. If the socket closes without a `hello`, nothing changes.
 
-The socket and `AXTUI_DIRECT` pass on to programs yours starts. Close fd 3 in them, or remove the variable, unless
-you mean them to draw in the window once you've sent `end`. The AXTUI library does both.
+The socket and `TUITRON_DIRECT` pass on to programs yours starts. Close fd 3 in them, or remove the variable, unless
+you mean them to draw in the window once you've sent `end`. The TUItron library does both.
 
 ## Example
 
@@ -102,7 +102,7 @@ A program in Python that fills its window with a color, and redraws when the win
 ```python
 import json, mmap, os, socket
 
-sock = socket.socket(fileno=int(os.environ["AXTUI_DIRECT"]))
+sock = socket.socket(fileno=int(os.environ["TUITRON_DIRECT"]))
 send = lambda m: sock.sendall((json.dumps(m) + "\n").encode())
 send({"t": "hello", "version": 1})
 for line in sock.makefile():

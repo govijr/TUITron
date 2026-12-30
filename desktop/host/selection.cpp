@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace axhost {
+namespace tuihost {
 
 namespace {
 GhosttySelectionGestureEvent make(GhosttySelectionGestureEventType type) {
@@ -175,4 +175,4 @@ std::string Selection::text(GhosttyTerminal term) {
   return out;
 }
 
-}  // namespace axhost
+}  // namespace tuihost

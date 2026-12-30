@@ -13,7 +13,7 @@
 
 #include "package.hpp"
 
-namespace axhost::pkg {
+namespace tuihost::pkg {
 
 namespace {
 
@@ -208,7 +208,7 @@ bool set_exe_details(const fs::path& exe, const AppConfig& c, const fs::path& ic
 }
 
 std::string find_inno_setup() {
-  if (const char* given = std::getenv("AXTUI_ISCC"); given && *given) return given;
+  if (const char* given = std::getenv("TUITRON_ISCC"); given && *given) return given;
   std::error_code ec;
   for (const char* root : {"ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"}) {
     const char* dir = std::getenv(root);
@@ -230,7 +230,7 @@ bool make_installer(const fs::path& app_dir, const fs::path& launcher, const App
   const std::string name = plain(c.name), folder = folder_name(c.name), exe = "{app}\\" + launcher.filename().string();
   std::error_code ec;
   const bool icon = fs::is_regular_file(ico, ec);
-  std::string s = "\xef\xbb\xbf; Written by axtui package.\n[Setup]\n";
+  std::string s = "\xef\xbb\xbf; Written by tuitron package.\n[Setup]\n";
   s += "AppId=" + c.id + "\nAppName=" + name + "\nAppVersion=" + plain(c.version) + "\n";
   // For this user alone, so nobody is asked for an administrator's password.
   s += "PrivilegesRequired=lowest\nDefaultDirName={autopf}\\" + folder + "\nDisableProgramGroupPage=yes\n";
@@ -254,7 +254,7 @@ bool make_installer(const fs::path& app_dir, const fs::path& launcher, const App
   s += "\n[UninstallDelete]\n";
   for (const char* entry : {"app", "fonts", ".update", ".old-*", "*.dll"}) s += "Type: filesandordirs; Name: \"{app}\\" + std::string(entry) + "\"\n";
   // The uninstaller can't close it, and would leave behind whatever is in use.
-  s += "\n[Code]\nfunction InitializeUninstall(): Boolean;\nbegin\n  Result := True;\n  while Result and CheckForMutexes('axtui-app-" + c.id + "') do\n"
+  s += "\n[Code]\nfunction InitializeUninstall(): Boolean;\nbegin\n  Result := True;\n  while Result and CheckForMutexes('tuitron-app-" + c.id + "') do\n"
        "    if UninstallSilent then Result := False\n"
        "    else Result := MsgBox(ExpandConstant('{cm:StillOpen}'), mbError, MB_OKCANCEL) = IDOK;\nend;\n";
   s += "\n[CustomMessages]\nStillOpen=" + name + " is open. Quit it, then choose OK.\n";
@@ -272,4 +272,4 @@ bool make_installer(const fs::path& app_dir, const fs::path& launcher, const App
   return ok;
 }
 
-}  // namespace axhost::pkg
+}  // namespace tuihost::pkg

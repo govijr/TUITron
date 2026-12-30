@@ -1,10 +1,10 @@
-"""axtui package on Windows: the .exe's icon and details, and the installer, which is run for real: installed, opened,
+"""tuitron package on Windows: the .exe's icon and details, and the installer, which is run for real: installed, opened,
 upgraded while open, and uninstalled.
 
-windows_package_test.py path/to/axtui.exe folder/for/screenshots
+windows_package_test.py path/to/tuitron.exe folder/for/screenshots
 
 It installs an app called "Café Timer" for the current user and takes it away again. Without Inno Setup only the first
-half runs, unless AXTUI_TEST_INSTALLER is set.
+half runs, unless TUITRON_TEST_INSTALLER is set.
 """
 import ctypes
 import os
@@ -18,10 +18,10 @@ import winreg
 import zlib
 from ctypes import wintypes
 
-AXTUI = os.path.abspath(sys.argv[1])
+TUITRON = os.path.abspath(sys.argv[1])
 SHOTS = pathlib.Path(sys.argv[2])
 SHOTS.mkdir(parents=True, exist_ok=True)
-NAME, FILE, ID = "Café Timer", "Café-Timer", "dev.axtui.test.setup"
+NAME, FILE, ID = "Café Timer", "Café-Timer", "dev.tuitron.test.setup"
 user32 = ctypes.WinDLL("user32")
 failures = 0
 
@@ -76,11 +76,11 @@ def window(process):
 
 
 def package(folder, version):
-    (folder / "axtui.toml").write_text(
+    (folder / "tuitron.toml").write_text(
         f'[app]\nname = "{NAME}"\nid = "{ID}"\nversion = "{version}"\nexec = "hello.cmd"\ninclude = ["version.txt"]\nicon = "icon.png"\ncwd = "app"\n'
         '[window]\nsize = "60x14"\nmode = "menubar"\n', encoding="utf-8")
     (folder / "version.txt").write_text(version)
-    r = subprocess.run([AXTUI, "package"], cwd=folder, capture_output=True, timeout=200)
+    r = subprocess.run([TUITRON, "package"], cwd=folder, capture_output=True, timeout=200)
     return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
 
 
@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     setup = folder / "dist" / f"{FILE}-1.2.3-Setup.exe"
     if not setup.is_file():
         print("no installer was made; Inno Setup isn't installed")
-        check(not os.environ.get("AXTUI_TEST_INSTALLER"), "but it should be here")
+        check(not os.environ.get("TUITRON_TEST_INSTALLER"), "but it should be here")
     else:
         quiet = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
         run = lambda *command: subprocess.run([str(c) for c in command], timeout=120).returncode

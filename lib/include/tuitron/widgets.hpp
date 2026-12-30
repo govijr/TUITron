@@ -6,9 +6,9 @@
 #include <string>
 #include <vector>
 
-#include "axtui/ui.hpp"
+#include "tuitron/ui.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 // ---- controls ----
 
@@ -104,4 +104,4 @@ float noise(int x, int y);
 void draw_dot_meter(Canvas& c, Rect r, float value, int dots, Color on, Color tip, Color off);
 void draw_dot_wave(Canvas& c, Rect r, int rows, float time, Color bg, Color color, Color spark);
 
-}  // namespace axtui
+}  // namespace tuitron

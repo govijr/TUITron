@@ -1,4 +1,4 @@
-// The update feed: a JSON file, written by axtui release, saying what the newest version is and
+// The update feed: a JSON file, written by tuitron release, saying what the newest version is and
 // where to get it for each platform. The feed itself isn't signed: each archive's signature
 // covers the archive, the app's id, the version and the platform (signed_trailer), so a feed
 // changed on the way can't offer an old archive as a new version, or one app's as another's.
@@ -19,7 +19,7 @@
 #include <optional>
 #include <string>
 
-namespace axhost::update {
+namespace tuihost::update {
 
 struct Asset {
   std::string url, signature;  // signature: Ed25519 over the archive's bytes, base64
@@ -45,4 +45,4 @@ std::string platform();
 // (1.2.0-beta.1) comes before its release. Returns <0, 0 or >0.
 int compare_versions(const std::string& a, const std::string& b);
 
-}  // namespace axhost::update
+}  // namespace tuihost::update

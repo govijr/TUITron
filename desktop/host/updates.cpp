@@ -7,7 +7,7 @@
 
 #include "updater.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 namespace {
 enum Code : Sint32 { kTimer = 1, kDone = 2 };
@@ -124,7 +124,7 @@ bool Updates::handle(const SDL_Event& e, SDL_Window* window, bool& quit) {
     SDL_ShowSimpleMessageBox(ok ? SDL_MESSAGEBOX_INFORMATION : SDL_MESSAGEBOX_WARNING, ok ? "No updates" : "Couldn't update",
                              message.c_str(), window);
   } else if (outcome == update::Outcome::Failed) {
-    std::fprintf(stderr, "axtui-host: update: %s\n", message.c_str());  // a background check fails quietly
+    std::fprintf(stderr, "tuitron-host: update: %s\n", message.c_str());  // a background check fails quietly
   }
   return true;
 }
@@ -170,12 +170,12 @@ void Updates::finish() {
   std::string error;
   if (!update::install(*s, *p, error)) {
     const std::string text = "The update couldn't be installed: " + error;
-    std::fprintf(stderr, "axtui-host: %s\n", text.c_str());
+    std::fprintf(stderr, "tuitron-host: %s\n", text.c_str());
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Couldn't update", text.c_str(), nullptr);
     update::discard(*p);
     return;
   }
-  if (relaunch_ && !update::relaunch(s->app)) std::fprintf(stderr, "axtui-host: updated, but couldn't start the new version\n");
+  if (relaunch_ && !update::relaunch(s->app)) std::fprintf(stderr, "tuitron-host: updated, but couldn't start the new version\n");
 }
 
-}  // namespace axhost
+}  // namespace tuihost

@@ -2,7 +2,7 @@
 // (docs/agents.md). Two halves:
 //   Agents    in the app: a private socket, and the user's say over who gets in
 //   run_mcp   what the agent starts: an MCP server on stdin and stdout that passes calls to the socket
-// Off unless axtui.toml turns it on.
+// Off unless tuitron.toml turns it on.
 #pragma once
 
 #include <functional>
@@ -10,11 +10,11 @@
 #include <memory>
 #include <string>
 
-#include "axtui/wire.hpp"
+#include "tuitron/wire.hpp"
 
-namespace axhost {
+namespace tuihost {
 
-// Where an app listens: ~/.axtui/run/<app id>.sock, or a named pipe on Windows.
+// Where an app listens: ~/.tuitron/run/<app id>.sock, or a named pipe on Windows.
 std::string agent_socket(const std::string& app_id);
 
 class Agents {
@@ -23,7 +23,7 @@ class Agents {
     // Asks the user whether this agent may use the app. `name` is what it calls itself: not proof of anything.
     std::function<bool(const std::string& name)> approve;
     // Does what a tool asks, and returns its result: an object, with "error" if it couldn't.
-    std::function<axtui::wire::Value(const std::string& tool, const axtui::wire::Value& args)> call;
+    std::function<tuitron::wire::Value(const std::string& tool, const tuitron::wire::Value& args)> call;
   };
 
   // wake is called from the socket's thread when something arrives.
@@ -51,4 +51,4 @@ class Agents {
 // Serves MCP until `in` ends. The app needn't be running when this starts: each call connects if it must.
 int run_mcp(const std::string& app_name, const std::string& version, const std::string& socket_path, std::istream& in, std::ostream& out);
 
-}  // namespace axhost
+}  // namespace tuihost

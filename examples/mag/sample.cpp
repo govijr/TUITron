@@ -5,7 +5,7 @@ namespace mag {
 const char* kSample = R"(THE INTERFACE ISSUE
 # The Grid Was Never the Point
 ## For fifty years the terminal has set every letter in the same-sized box. What happens when it doesn't have to?
-By the AXTUI desk
+By the TUItron desk
 
 Every terminal you have ever used is a sheet of graph paper. Each letter gets one square, whether it is a narrow *i* or a wide *m*, and the squares never move. That rule made the machines of the 1970s possible: a character generator could be a few kilobytes of ROM, and a screen could be redrawn by sending it one byte per square. The rule outlived the reason for it by about four decades.
 
@@ -29,7 +29,7 @@ That split---prepare once, lay out as often as you like---is what makes this pag
 
 ## Pixels, not cells
 
-None of this would matter if the terminal could only show cells. But modern terminals such as kitty, Ghostty and WezTerm accept pictures, and a picture can hold anything. AXTUI draws its whole interface as one: real anti-aliased type in a proportional face, at whatever size the design calls for, positioned to the pixel.
+None of this would matter if the terminal could only show cells. But modern terminals such as kitty, Ghostty and WezTerm accept pictures, and a picture can hold anything. TUItron draws its whole interface as one: real anti-aliased type in a proportional face, at whatever size the design calls for, positioned to the pixel.
 
 > Rewrapping a thousand paragraphs becomes a loop over a list of floats.
 

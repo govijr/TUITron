@@ -1,9 +1,9 @@
 # Claude Code as a desktop app. It runs the `claude` you have installed; nothing is bundled.
-# axtui run --config demos/claude-code/axtui.toml
+# tuitron run --config demos/claude-code/tuitron.toml
 
 [app]
 name = "Claude Code"
-id = "dev.axtui.demo.claude-code"
+id = "dev.tuitron.demo.claude-code"
 version = "0.1.0"
 icon = "icon.png"
 command = ["claude"]

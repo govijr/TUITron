@@ -8,9 +8,9 @@
 #include <string>
 #include <thread>
 
-#include "axtui/axtui.hpp"
-#include "axtui/png.hpp"
-#include "axtui/test.hpp"
+#include "tuitron/tuitron.hpp"
+#include "tuitron/png.hpp"
+#include "tuitron/test.hpp"
 #include "dashboard.hpp"
 #include "bench.hpp"
 #include "format.hpp"
@@ -19,7 +19,7 @@
 #include "sample.hpp"
 #include "wall.hpp"
 
-using namespace axtui;
+using namespace tuitron;
 using namespace sysmon;
 
 namespace {

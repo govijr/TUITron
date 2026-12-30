@@ -1,27 +1,27 @@
-# AXTUI Desktop: TUI programs as desktop apps
+# TUItron Desktop: TUI programs as desktop apps
 
-`axtui` packages any terminal UI program (AXTUI or not, in any language) as a desktop app that opens in its own window,
-with no terminal app. `axtui-host` is what runs inside the app: it uses
+`tuitron` packages any terminal UI program (TUItron or not, in any language) as a desktop app that opens in its own window,
+with no terminal app. `tuitron-host` is what runs inside the app: it uses
 [libghostty-vt](https://github.com/ghostty-org/ghostty) (pinned to `vt-1.1.0`) as the terminal, SDL3 for the window and
-input, and SDL3_ttf for text. It draws kitty graphics, so AXTUI apps work in it. macOS is the one used every day; Linux and
+input, and SDL3_ttf for text. It draws kitty graphics, so TUItron apps work in it. macOS is the one used every day; Linux and
 Windows are tested in CI, on Windows with a real window, but have had little use by hand.
 
 ```
 brew install zig sdl3 sdl3_ttf          # zig 0.17.x builds libghostty-vt
 cmake -S . -B build && cmake --build build -j
-export PATH="$PWD/build/bin:$PATH"     # axtui and axtui-host
+export PATH="$PWD/build/bin:$PATH"     # tuitron and tuitron-host
 
 cd my-tui
-axtui init ./my-tui                     # or: axtui init python3 -m myapp
-axtui run                               # try it in a window
-axtui build                             # dist/My TUI.app (a folder on Linux and Windows)
-axtui package                           # dist/My-TUI-1.0.0.dmg (.AppImage on Linux, .zip on Windows)
+tuitron init ./my-tui                   # or: tuitron init python3 -m myapp
+tuitron run                             # try it in a window
+tuitron build                           # dist/My TUI.app (a folder on Linux and Windows)
+tuitron package                         # dist/My-TUI-1.0.0.dmg (.AppImage on Linux, .zip on Windows)
 ```
 
-`axtui check` shows what the config resolves to. The repo's own gallery is packaged the same way, as
-`build/AXTUI Gallery.app`, by `axtui_bundle()` in [`cmake/AxtuiBundle.cmake`](../cmake/AxtuiBundle.cmake).
+`tuitron check` shows what the config resolves to. The repo's own gallery is packaged the same way, as
+`build/TUItron Gallery.app`, by `tuitron_bundle()` in [`cmake/TuitronBundle.cmake`](../cmake/TuitronBundle.cmake).
 
-## axtui.toml
+## tuitron.toml
 
 ```toml
 [app]
@@ -51,7 +51,7 @@ MYTUI_MODE = "desktop"
 
 [macos]
 sign = "Developer ID Application: Your Name (TEAMID)"   # default "-": ad hoc, opens only on this Mac
-notarize = "my-notary-profile" # keychain profile, or true for AXTUI_NOTARY_* variables only
+notarize = "my-notary-profile" # keychain profile, or true for TUITRON_NOTARY_* variables only
 entitlements = "entitlements.plist"
 minimum_system_version = "12.0"
 category = "public.app-category.developer-tools"
@@ -62,16 +62,16 @@ paths relative to it, and every shared library the host and a native program nee
 FreeType, HarfBuzz and theirs), relinked by relative paths. So with a program that's bundled (`exec`), it runs on machines without Homebrew or any
 packages.
 On macOS that's `Name.app/Contents/{MacOS,Resources,Frameworks}`; on Linux the libraries go in `lib/` (needs
-`patchelf`), and on Windows the DLLs beside `axtui-host` are copied.
+`patchelf`), and on Windows the DLLs beside `tuitron-host` are copied.
 
 The oldest macOS an app runs on is `minimum_system_version`, or the newest one any program or library in it was built
-for, if that's later; `axtui build` says so when it is. The `axtui` from a release is built for macOS 12. One built from
+for, if that's later; `tuitron build` says so when it is. The `tuitron` from a release is built for macOS 12. One built from
 source with Homebrew's SDL makes apps for your version of macOS and later.
 
 ## Bundling your program
 
 `exec` puts one file in the app. `command` puts nothing in: the app runs what's installed, so it only works on machines
-that have it, and `axtui build` warns about that. The same goes for an `exec` that's a script needing Python or Node.
+that have it, and `tuitron build` warns about that. The same goes for an `exec` that's a script needing Python or Node.
 To share an app, make the program a single file first and point `exec` at it:
 
 | Written in | Make one file with |
@@ -96,8 +96,8 @@ With `inline` and `none`, pressing where the program's first row has nothing dra
 there zooms it (or minimises it, as set in System Settings), as on a title bar. Where the program drew something,
 the click goes to the program.
 
-Programs are told the style in `AXTUI_TITLEBAR`, and for `inline`, how many columns of the first row the window
-buttons cover in `AXTUI_TITLEBAR_COLS`, so ones that know about AXTUI can start their first row after them or leave it
+Programs are told the style in `TUITRON_TITLEBAR`, and for `inline`, how many columns of the first row the window
+buttons cover in `TUITRON_TITLEBAR_COLS`, so ones that know about TUItron can start their first row after them or leave it
 for a title. Programs that don't know (most TUIs) look best with `transparent`, or `inline` when their first row is
 empty, as Claude Code's is.
 
@@ -128,10 +128,10 @@ can use the app, if you turn that on and the user agrees: see [agents](agents.md
 
 ## Sharing it
 
-`axtui build` signs the app with `macos.sign`, ad hoc by default. Macs other than yours refuse ad hoc apps. To hand
+`tuitron build` signs the app with `macos.sign`, ad hoc by default. Macs other than yours refuse ad hoc apps. To hand
 the app out you need a Developer ID Application certificate from Apple, and Apple has to notarize the app. Each
-developer notarizes with their own Apple account; axtui only runs Apple's `notarytool` for them, and their
-credentials never go in `axtui.toml`.
+developer notarizes with their own Apple account; tuitron only runs Apple's `notarytool` for them, and their
+credentials never go in `tuitron.toml`.
 
 On your own Mac, save credentials in the keychain once and name the profile in the config:
 
@@ -146,7 +146,7 @@ sign = "Developer ID Application: Your Name (TEAMID)"
 notarize = "my-notary-profile"
 ```
 
-`axtui package` then signs every binary inside out with the hardened runtime and a secure timestamp, makes a disk image
+`tuitron package` then signs every binary inside out with the hardened runtime and a secure timestamp, makes a disk image
 with an Applications link, signs it, uploads it to Apple, waits for the verdict and staples the ticket, so it opens
 without warnings, even offline. If Apple rejects it, Apple's report is printed.
 
@@ -154,8 +154,8 @@ In CI there's no keychain, so credentials come from environment variables (secre
 
 | | |
 |---|---|
-| `AXTUI_NOTARY_KEY`, `AXTUI_NOTARY_KEY_ID`, `AXTUI_NOTARY_ISSUER` | App Store Connect API key: the `.p8` file's path or its text; the issuer only for team keys. Preferred. |
-| `AXTUI_NOTARY_APPLE_ID`, `AXTUI_NOTARY_TEAM_ID`, `AXTUI_NOTARY_PASSWORD` | Apple ID and an app-specific password |
+| `TUITRON_NOTARY_KEY`, `TUITRON_NOTARY_KEY_ID`, `TUITRON_NOTARY_ISSUER` | App Store Connect API key: the `.p8` file's path or its text; the issuer only for team keys. Preferred. |
+| `TUITRON_NOTARY_APPLE_ID`, `TUITRON_NOTARY_TEAM_ID`, `TUITRON_NOTARY_PASSWORD` | Apple ID and an app-specific password |
 
 Set `notarize = true` to notarize with these alone. Key text is written to a private temporary file for the run and
 removed afterwards, including when the run is interrupted.
@@ -163,22 +163,22 @@ removed afterwards, including when the run is interrupted.
 Notarizing can also be done on its own, or later:
 
 ```
-axtui package --no-notarize                  # signed .dmg, not notarized yet
-axtui notarize                               # notarize package's .dmg (or: axtui notarize path/to/file.dmg|.pkg|.zip|.app)
-axtui notarize --no-wait                     # upload and return; the submission id is kept beside the file
-axtui notarize --check                       # staple it once accepted; exits 3 while Apple is still checking
+tuitron package --no-notarize                # signed .dmg, not notarized yet
+tuitron notarize                             # notarize package's .dmg (or: tuitron notarize path/to/file.dmg|.pkg|.zip|.app)
+tuitron notarize --no-wait                   # upload and return; the submission id is kept beside the file
+tuitron notarize --check                     # staple it once accepted; exits 3 while Apple is still checking
 ```
 
-`axtui package --no-wait` uploads without waiting too. `--sign`, `--profile`, `--notarize` and `--no-notarize`
+`tuitron package --no-wait` uploads without waiting too. `--sign`, `--profile`, `--notarize` and `--no-notarize`
 override the config for one run. On Linux `package` makes an AppImage (needs `appimagetool`).
 On Windows it makes a zip and an installer: see below.
 
 ### On Windows
 
-`axtui build` puts `app.icon` (the same `.png` as elsewhere) and the app's name and version inside the `.exe`, so Explorer,
+`tuitron build` puts `app.icon` (the same `.png` as elsewhere) and the app's name and version inside the `.exe`, so Explorer,
 the taskbar, the tray and Task Manager show them.
 
-`axtui package` makes `My-TUI-1.0.0.zip`, and, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later on your machine
+`tuitron package` makes `My-TUI-1.0.0.zip`, and, with [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 or later on your machine
 (`winget install JRSoftware.InnoSetup`), `My-TUI-1.0.0-Setup.exe`. The installer:
 
 - installs for the current user, into `%LOCALAPPDATA%\Programs`, so it doesn't ask for an administrator;
@@ -186,13 +186,13 @@ the taskbar, the tray and Task Manager show them.
 - closes the app if it's open and replaces it, when it's run again with another version;
 - uninstalls from Settings > Apps. Files the app itself made elsewhere stay.
 
-Don't change `app.id` between versions: it's how Windows knows they're the same app. `axtui` doesn't sign either file yet, so
+Don't change `app.id` between versions: it's how Windows knows they're the same app. `tuitron` doesn't sign either file yet, so
 SmartScreen may warn people. If you have a certificate, sign them with `signtool`.
 
 ## Updates
 
 Apps can update themselves from a feed you host: add an `[update]` section, then publish each version with
-`axtui release`. See [updates.md](updates.md).
+`tuitron release`. See [updates.md](updates.md).
 
 ## In the window
 
@@ -209,22 +209,22 @@ their own, only what [programs add](native-api.md) on Windows; the same commands
 
 - **Selecting text:** drag to select, double-click for a word, triple-click for a line, and hold Option (Alt) for a
   rectangle. Dragging past the top or bottom scrolls. When the program reads the mouse itself, hold Shift to select.
-  Typing or clicking clears the selection. Apps made with the AXTUI library draw their text as pixels, so they handle
+  Typing or clicking clears the selection. Apps made with the TUItron library draw their text as pixels, so they handle
   selection themselves.
 - **Typing in other languages:** input methods (Japanese, Chinese, Korean, held-down accents) work, with the text being
   composed drawn at the cursor and the system's candidate list beside it. Keys the input method uses aren't sent to
   the program.
 - **Dropping files** onto the window types their paths, quoted for a shell, as terminals do.
 - **From the program:** desktop notifications (OSC 9 and OSC 777) show through the Notification Center while the app
-  isn't in front; macOS asks the user once whether the app may notify. They need a bundled app (`axtui build`) and
+  isn't in front; macOS asks the user once whether the app may notify. They need a bundled app (`tuitron build`) and
   aren't shown on Linux yet. Programs can write text to the clipboard (OSC 52) but never read it. The bell
   bounces the Dock icon (flashes the taskbar elsewhere) when the window is in the background.
 - **Drawing its own pixels:** a program can skip the terminal and draw straight into the window, with input as events
-  ([drawing mode](drawing-mode.md)). Apps made with the AXTUI library do this by themselves. In drawing mode, Paste
+  ([drawing mode](drawing-mode.md)). Apps made with the TUItron library do this by themselves. In drawing mode, Paste
   and dropped files reach the program as paste events, and the window has no text selection of its own.
 - **When the program fails:** if it exits with an error or crashes, the window stays open with its last output and the
   exit code, so it can be read and copied. Return or Esc closes it. A normal exit, or Ctrl-C, closes the window.
 - **Quitting:** closing the window, Quit, or SIGTERM, SIGHUP or SIGINT to the host ends the program too.
 
-`axtui-host --help` lists the host's own flags, which override the config. `AXTUI_HOST_LOG=path` logs input events and
+`tuitron-host --help` lists the host's own flags, which override the config. `TUITRON_HOST_LOG=path` logs input events and
 the bytes sent for them.

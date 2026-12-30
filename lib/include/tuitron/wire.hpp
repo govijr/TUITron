@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace axtui::wire {
+namespace tuitron::wire {
 
 struct Value {
   enum class Kind { Null, Bool, Number, String, Array, Object };
@@ -333,4 +333,4 @@ class Lines {
   bool skipping_ = false;
 };
 
-}  // namespace axtui::wire
+}  // namespace tuitron::wire

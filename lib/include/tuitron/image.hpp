@@ -3,9 +3,9 @@
 #include <memory>
 #include <string>
 
-#include "axtui/node.hpp"
+#include "tuitron/node.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 // Returns an empty bitmap if it can't be read. Larger pictures are shrunk while they're
 // read, so neither side is longer than `max_side`.
@@ -26,4 +26,4 @@ class Picture {
 // cut off (it can't have round corners then).
 Node image(std::shared_ptr<Picture> picture, float width = -1, float height = -1, bool cover = false, float radius = 0);
 
-}  // namespace axtui
+}  // namespace tuitron

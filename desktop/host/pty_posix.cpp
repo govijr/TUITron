@@ -18,7 +18,7 @@
 #include <pty.h>
 #endif
 
-namespace axhost {
+namespace tuihost {
 namespace {
 
 winsize to_winsize(PtySize s) {
@@ -178,4 +178,4 @@ std::unique_ptr<Pty> Pty::spawn(const SpawnOptions& o, std::string& error) {
   return pty;
 }
 
-}  // namespace axhost
+}  // namespace tuihost

@@ -1,7 +1,7 @@
-# Everything the library can draw. With AXTUI Desktop built, it's also packaged as "AXTUI Gallery.app".
+# Everything the library can draw. With TUItron Desktop built, it's also packaged as "TUItron Gallery.app".
 add_executable(gallery main.cpp)
-target_link_libraries(gallery PRIVATE axtui)
-axtui_defaults(gallery)
-if(COMMAND axtui_bundle AND TARGET axtui_cli)
-  axtui_bundle(TARGET gallery NAME "AXTUI Gallery" ID dev.axtui.gallery)
+target_link_libraries(gallery PRIVATE tuitron)
+tuitron_defaults(gallery)
+if(COMMAND tuitron_bundle AND TARGET tuitron_cli)
+  tuitron_bundle(TARGET gallery NAME "TUItron Gallery" ID dev.tuitron.gallery)
 endif()

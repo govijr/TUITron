@@ -1,4 +1,4 @@
-# The AXTUI library
+# The TUItron library
 
 A small C++20 library for terminal apps drawn with real pixels, through the kitty graphics protocol. It runs on macOS
 (text is drawn with Core Text) and Linux (FreeType, HarfBuzz and Fontconfig), in a terminal with the kitty graphics
@@ -8,8 +8,8 @@ leaves the screen alone. tmux and screen aren't supported.
 This is a whole app ([`examples/hello/main.cpp`](../examples/hello/main.cpp)):
 
 ```cpp
-#include "axtui/axtui.hpp"
-using namespace axtui;
+#include "tuitron/tuitron.hpp"
+using namespace tuitron;
 
 int main() {
   int count = 0;
@@ -21,7 +21,7 @@ int main() {
 }
 ```
 
-Run `./build/bin/gallery` to see everything below. In CMake, `add_subdirectory(path/to/AXTUI)` and link to `axtui::axtui`; then include `axtui/axtui.hpp`.
+Run `./build/bin/gallery` to see everything below. In CMake, `add_subdirectory(path/to/TUITron)` and link to `tuitron::tuitron`; then include `tuitron/tuitron.hpp`.
 
 **The function you pass to `run()` returns what's on the screen.** It runs after input and for every frame, so keep it
 quick. Keep state outside it, or in `ui.state<T>(id)`. Handlers such as `on_click` run later: capture your app's state by
@@ -52,7 +52,7 @@ reference, but anything declared inside the function by value.
 - **Games:** set `RunOptions::loop.held_keys`, use `ui.down('w')` and call `ui.next_frame()` each frame. It's exact in
   terminals with the kitty keyboard protocol (`ui.held_keys` says so). Elsewhere it's a guess from repeated key presses:
   holding a key can stutter, and usually only the last key pressed repeats. Frame rates go up to 120 (`loop.fps`).
-- **Tests:** `axtui/test.hpp` has a `Tester`, which types, clicks, moves time forward and saves screenshots, without a
+- **Tests:** `tuitron/test.hpp` has a `Tester`, which types, clicks, moves time forward and saves screenshots, without a
   terminal.
 - **More control:** implement `App` (`loop.hpp`) instead of passing a function to `run()`.
 
@@ -73,14 +73,14 @@ sending it to the terminal. At 60 frames a second there are 16.7 ms for both.
 On Linux the library needs FreeType, HarfBuzz, Fontconfig and zlib (on Ubuntu, `libfreetype-dev libharfbuzz-dev
 libfontconfig-dev zlib1g-dev`). Fonts come from Fontconfig: the terminal's font name if it's installed, or else
 `monospace`; characters a font doesn't have come from one that does, and emoji in colour. Pictures are read with
-stb_image (PNG, JPEG, the first frame of a GIF, BMP), so HEIC and the like are macOS only. `-DAXTUI_TEXT=freetype`
+stb_image (PNG, JPEG, the first frame of a GIF, BMP), so HEIC and the like are macOS only. `-DTUITRON_TEXT=freetype`
 uses the Linux text on macOS too, to try it there.
 
 ## How it works
 
 1. `node` lays out rows and columns, and `canvas` and `font` draw them into a pixel buffer. Core Text (on Linux,
    FreeType and HarfBuzz) draws each character once. Its size comes from the terminal's cell width, so text matches the terminal's zoom.
-2. Inside AXTUI Desktop, the buffer goes straight into memory shared with the window, and only the rows that changed
+2. Inside TUItron Desktop, the buffer goes straight into memory shared with the window, and only the rows that changed
    are copied ([drawing mode](drawing-mode.md)); input arrives as events from the window. Nothing in the app changes.
    In a terminal, `presenter` splits the buffer into tiles and sends only those that changed. It compresses them on several cores
    and sends them in the terminal's input. Each new tile is shown before the old one is deleted, so nothing flickers.
@@ -91,9 +91,9 @@ uses the Linux text on macOS too, to try it there.
 
 ## When nothing shows
 
-- **Shared memory** is faster, but only used with `AXTUI_SHM=1`. Some terminals say they can read it, then show
+- **Shared memory** is faster, but only used with `TUITRON_SHM=1`. Some terminals say they can read it, then show
   nothing and report no error: Rex 1.0.2 does. If a terminal does report errors, the library switches back by itself.
-- **`AXTUI_LOG=<file>`** writes what the terminal said during its checks, which way images are sent, and the size of
+- **`TUITRON_LOG=<file>`** writes what the terminal said during its checks, which way images are sent, and the size of
   the first frames. Send it along with a bug report.
-- **`AXTUI_NO_DIRECT=1`** makes an app in AXTUI Desktop draw through the terminal, as it would anywhere else, instead of
+- **`TUITRON_NO_DIRECT=1`** makes an app in TUItron Desktop draw through the terminal, as it would anywhere else, instead of
   in [drawing mode](drawing-mode.md).

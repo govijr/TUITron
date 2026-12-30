@@ -8,7 +8,7 @@
 #include <string>
 #include <thread>
 
-namespace axhost {
+namespace tuihost {
 namespace {
 
 // Quotes one argument the way CommandLineToArgvW reads it back.
@@ -193,4 +193,4 @@ std::unique_ptr<Pty> Pty::spawn(const SpawnOptions& o, std::string& error) {
   return std::make_unique<ConPty>(pc, in_write, out_read, pi);
 }
 
-}  // namespace axhost
+}  // namespace tuihost

@@ -1,4 +1,4 @@
-#include "axtui/log.hpp"
+#include "tuitron/log.hpp"
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -10,14 +10,14 @@
 #include <mutex>
 #include <string>
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 std::mutex g_mu;
 
 int file() {
   static const int fd = [] {
-    const char* path = std::getenv("AXTUI_LOG");
+    const char* path = std::getenv("TUITRON_LOG");
     return path && *path ? ::open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600) : -1;
   }();
   return fd;
@@ -60,4 +60,4 @@ void log_bytes(const char* what, std::string_view bytes) {
   log("%s: %s", what, s.c_str());
 }
 
-}  // namespace axtui
+}  // namespace tuitron

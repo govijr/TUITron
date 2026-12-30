@@ -1,11 +1,11 @@
 // Shows whether W is held, for terminal_test.py.
-#include "axtui/axtui.hpp"
+#include "tuitron/tuitron.hpp"
 
 int main() {
-  axtui::RunOptions o;
+  tuitron::RunOptions o;
   o.loop.held_keys = true;
-  return axtui::run([](axtui::Ui& ui) {
+  return tuitron::run([](tuitron::Ui& ui) {
     if (ui.down('w')) ui.next_frame(0.05);
-    return axtui::text(ui.down('w') ? "held" : "not held", ui.theme.fg);
+    return tuitron::text(ui.down('w') ? "held" : "not held", ui.theme.fg);
   }, o);
 }

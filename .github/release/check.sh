@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks a release folder made by axtui-dist: both programs report the tag's version, and nothing in it
+# Checks a release folder made by tuitron-dist: both programs report the tag's version, and nothing in it
 # loads a library from the build machine (Homebrew, the SDL built in $HOME, the build tree).
 #   check.sh DIST_DIR REF      REF is the tag (v1.2.3); anything else skips the version check
 set -euo pipefail
@@ -7,7 +7,7 @@ dir=$1 ref=$2
 abs=$(cd "$dir" && pwd -P)
 fail() { echo "check: $*" >&2; exit 1; }
 
-for p in axtui axtui-host; do
+for p in tuitron tuitron-host; do
   got=$("$dir/bin/$p" --version)
   echo "$got"
   if [[ $ref == v* && $got != "$p ${ref#v}" ]]; then

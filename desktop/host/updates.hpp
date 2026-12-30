@@ -10,7 +10,7 @@
 
 #include "config.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 class Updates {
  public:
@@ -49,4 +49,4 @@ class Updates {
   bool install_at_exit_ = false, relaunch_ = false;
 };
 
-}  // namespace axhost
+}  // namespace tuihost

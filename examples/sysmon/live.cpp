@@ -2,7 +2,7 @@
 
 #include <chrono>
 
-#include "axtui/loop.hpp"
+#include "tuitron/loop.hpp"
 #include "sample.hpp"
 
 namespace sysmon {
@@ -35,7 +35,7 @@ void Live::run() {
         std::lock_guard<std::mutex> lock(mu_);
         latest_ = std::move(rates);
       }
-      axtui::wake();  // draw the new numbers
+      tuitron::wake();  // draw the new numbers
     }
     std::unique_lock<std::mutex> lock(mu_);
     cv_.wait_for(lock, interval, [this] { return stop_.load(); });

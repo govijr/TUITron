@@ -96,7 +96,7 @@ p.say("all_day")
 s = p.ready()
 check(s[2:] == ["2", "a", "updated", ""], "it reads a feed", s)
 path, headers, _ = requests[-1]
-check(path == "/all_day.csv" and headers.get("User-Agent") == "axtui-globe/0.1" and set(headers) <= {"Host", "User-Agent", "Accept", "Accept-Encoding"},
+check(path == "/all_day.csv" and headers.get("User-Agent") == "tuitron-globe/0.1" and set(headers) <= {"Host", "User-Agent", "Accept", "Accept-Encoding"},
       "it asks for it without sending anything personal", (path, headers))
 p.say("refresh")
 s = p.ready()

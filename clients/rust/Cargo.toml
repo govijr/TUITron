@@ -1,9 +1,9 @@
 [package]
-name = "axtui-native"
+name = "tuitron-native"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Native desktop features for terminal programs running in AXTUI Desktop"
+description = "Native desktop features for terminal programs running in TUItron Desktop"
 
 [dependencies]
 serde_json = "1"

@@ -2,12 +2,12 @@
 #include <cstdio>
 #include <thread>
 
-#include "axtui/axtui.hpp"
-#include "axtui/png.hpp"
-#include "axtui/test.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/tuitron.hpp"
+#include "tuitron/png.hpp"
+#include "tuitron/test.hpp"
+#include "tuitron/text.hpp"
 
-using namespace axtui;
+using namespace tuitron;
 
 static int failures = 0;
 #define CHECK(x) ((x) ? void() : (void)(++failures, std::printf("%s:%d: failed: %s\n", __FILE__, __LINE__, #x)))
@@ -172,7 +172,7 @@ static void drawing_tests() {
     CHECK(std::equal(c.data(), c.data() + 40000, fresh.data()));
   }
 
-  const char* path = "/tmp/axtui-unit-test.png";
+  const char* path = "/tmp/tuitron-unit-test.png";
   clear();
   c.rect({0, 0, 50, 100}, rgb(0x00ff00));
   CHECK(write_png(c, path));

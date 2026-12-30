@@ -9,9 +9,9 @@
 #include "win.hpp"
 #endif
 
-namespace axhost {
+namespace tuihost {
 
-using axtui::wire::Value;
+using tuitron::wire::Value;
 
 namespace {
 constexpr int kMostAgents = 8;
@@ -34,16 +34,16 @@ std::string agent_socket(const std::string& app_id) {
 #if defined(_WIN32)
   // Pipes have no folders to keep them apart, so the user is in the name.
   const std::string user = user_of(GetCurrentProcess());
-  return user.empty() ? std::string() : "\\\\.\\pipe\\axtui-agent-" + user + "-" + app_id;
+  return user.empty() ? std::string() : "\\\\.\\pipe\\tuitron-agent-" + user + "-" + app_id;
 #else
   const char* home = std::getenv("HOME");
-  return home && *home ? std::string(home) + "/.axtui/run/" + app_id + ".sock" : std::string();
+  return home && *home ? std::string(home) + "/.tuitron/run/" + app_id + ".sock" : std::string();
 #endif
 }
 
 struct Agents::Shared {
   struct Client {
-    axtui::wire::Lines lines{1 << 20};
+    tuitron::wire::Lines lines{1 << 20};
     std::string name = "An agent";
     bool approved = false;
   };
@@ -74,7 +74,7 @@ void Agents::pump() {
     client.lines.feed(chunk.data.data(), chunk.data.size());
     for (std::string line; client.lines.next(line);) {
       Value m;
-      if (!axtui::wire::parse(line, m)) continue;
+      if (!tuitron::wire::parse(line, m)) continue;
       if (m.type() == "hello") {
         if (const std::string name = shown_name(m.str("name")); !name.empty() && !client.approved) client.name = name;
         continue;
@@ -91,7 +91,7 @@ void Agents::pump() {
         const Value* args = m.get("args");
         result = app_.call(m.str("tool"), args ? *args : Value::object());
       }
-      s_->endpoint.send(chunk.client, axtui::wire::dump(Value::message("result").set("id", m.num("id")).set("result", std::move(result))) + "\n");
+      s_->endpoint.send(chunk.client, tuitron::wire::dump(Value::message("result").set("id", m.num("id")).set("result", std::move(result))) + "\n");
     }
   }
 }
@@ -107,4 +107,4 @@ void Agents::disconnect() {
   s_->clients.clear();
 }
 
-}  // namespace axhost
+}  // namespace tuihost

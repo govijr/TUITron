@@ -1,7 +1,7 @@
-"""Native desktop features for terminal programs running in AXTUI Desktop (docs/native-api.md).
+"""Native desktop features for terminal programs running in TUItron Desktop (docs/native-api.md).
 
-    import axtui_native
-    app = axtui_native.connect()
+    import tuitron_native
+    app = tuitron_native.connect()
     app.menu([{"title": "File", "items": [{"id": "open", "title": "Open…", "key": "cmd+o"}]}])
     app.on("menu", lambda m: open_file() if m["id"] == "open" else None)
 
@@ -17,7 +17,7 @@ import threading
 
 def connect(timeout=2.0):
     """Connects to the window, or returns an app whose calls do nothing. Call it once, early on."""
-    where = os.environ.pop("AXTUI_DIRECT", None)  # so programs this one starts don't use it too
+    where = os.environ.pop("TUITRON_DIRECT", None)  # so programs this one starts don't use it too
     if not where:
         return App(None, None)
     try:

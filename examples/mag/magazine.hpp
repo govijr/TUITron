@@ -11,19 +11,19 @@
 #include <vector>
 
 #include "article.hpp"
-#include "axtui/axtui.hpp"
-#include "axtui/face.hpp"
-#include "axtui/flow.hpp"
+#include "tuitron/tuitron.hpp"
+#include "tuitron/face.hpp"
+#include "tuitron/flow.hpp"
 
 namespace mag {
 
-using axtui::Canvas;
-using axtui::Color;
-using axtui::Face;
-using axtui::Justify;
-using axtui::Prepared;
-using axtui::Rect;
-using axtui::Theme;
+using tuitron::Canvas;
+using tuitron::Color;
+using tuitron::Face;
+using tuitron::Justify;
+using tuitron::Prepared;
+using tuitron::Rect;
+using tuitron::Theme;
 
 struct Families {
   std::vector<std::string> serif{"Iowan Old Style", "Charter", "Georgia"};
@@ -51,7 +51,7 @@ struct Gap {
   float ratio;
 };
 struct Pic {
-  std::shared_ptr<axtui::Picture> picture;
+  std::shared_ptr<tuitron::Picture> picture;
   Rect r;
 };
 struct Page {
@@ -100,7 +100,7 @@ class Magazine {
   Families families_;
   std::unique_ptr<Type> type_;
   Layout layout_;
-  std::map<std::string, std::shared_ptr<axtui::Picture>> pictures_;
+  std::map<std::string, std::shared_ptr<tuitron::Picture>> pictures_;
 };
 
 }  // namespace mag

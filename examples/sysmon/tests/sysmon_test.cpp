@@ -10,14 +10,14 @@
 
 #include <sys/sysctl.h>
 
-#include "axtui/test.hpp"
+#include "tuitron/test.hpp"
 #include "chip.hpp"
 #include "dashboard.hpp"
 #include "format.hpp"
 #include "live.hpp"
 #include "model.hpp"
 #include "palette.hpp"
-#include "axtui/terminal.hpp"
+#include "tuitron/terminal.hpp"
 #include "sample.hpp"
 #include "wall.hpp"
 
@@ -201,13 +201,13 @@ static Rates busy_rates() {
   return m.update(b);
 }
 
-static std::vector<uint8_t> pixels(const axtui::Canvas& c) {
+static std::vector<uint8_t> pixels(const tuitron::Canvas& c) {
   const size_t n = static_cast<size_t>(c.width()) * static_cast<size_t>(c.height()) * 4;
   return std::vector<uint8_t>(c.data(), c.data() + n);
 }
 
 // The share of pixels that are bright enough to be a lit chip, a label or a footer.
-static double bright_share(const axtui::Canvas& c) {
+static double bright_share(const tuitron::Canvas& c) {
   size_t bright = 0, total = 0;
   for (int y = 0; y < c.height(); ++y) {
     const uint8_t* row = c.row(y);
@@ -267,7 +267,7 @@ static void reroll_changes_the_seed() {
 static void wall_moves_and_lights() {
   const Rates r = busy_rates();
   WallState st;
-  axtui::Tester tester([&](axtui::Ui& ui) { return wall(ui, r, st, false); }, axtui::TermSize{120, 40, 17, 36});
+  tuitron::Tester tester([&](tuitron::Ui& ui) { return wall(ui, r, st, false); }, tuitron::TermSize{120, 40, 17, 36});
   tester.play(0.5);
   const std::vector<uint8_t> early = pixels(tester.canvas());
   CHECK(bright_share(tester.canvas()) > 0.05);
@@ -309,19 +309,19 @@ static void dashboard_interaction() {
   ProcessRate b; b.pid = 20; b.name = "Beta"; b.counters = true; b.cpu = 20;
   r.processes = {a, b};
   DashState state;
-  axtui::Tester t([&](axtui::Ui& ui) {
+  tuitron::Tester t([&](tuitron::Ui& ui) {
     if (state.detail != Detail::None) return detail_view(ui, r, state);
     return dashboard(ui, r, state, false);
-  }, axtui::TermSize{120, 40, 17, 36});
+  }, tuitron::TermSize{120, 40, 17, 36});
   t.idle();
   CHECK(t.shows("Alpha"));
-  t.press(axtui::Key::Down);
+  t.press(tuitron::Key::Down);
   t.idle();
   CHECK(state.selected_pid == 20);
   r.processes[1].cpu = 90;
   t.idle();
   CHECK(state.selected_pid == 20 && state.selected == 0);
-  t.press(axtui::Key::Enter);
+  t.press(tuitron::Key::Enter);
   t.idle();
   CHECK(state.detail == Detail::Process && state.detail_pid == 20);
   CHECK(t.shows("Beta"));
@@ -333,24 +333,24 @@ static void dashboard_interaction() {
 }
 
 static void terminal_palette() {
-  axtui::TerminalColors colors;
-  colors.foreground = axtui::rgb(0xeee6d8);
-  colors.palette[1] = axtui::rgb(0xe34d37);
-  colors.palette[2] = axtui::rgb(0x65c794);
-  colors.palette[6] = axtui::rgb(0x45bdda);
-  const auto theme = axtui::Theme::for_terminal(axtui::rgb(0x102030), colors);
+  tuitron::TerminalColors colors;
+  colors.foreground = tuitron::rgb(0xeee6d8);
+  colors.palette[1] = tuitron::rgb(0xe34d37);
+  colors.palette[2] = tuitron::rgb(0x65c794);
+  colors.palette[6] = tuitron::rgb(0x45bdda);
+  const auto theme = tuitron::Theme::for_terminal(tuitron::rgb(0x102030), colors);
   CHECK(theme.bg.r == 0x10 && theme.fg.r == 0xee);
   CHECK(theme.red.r == 0xe3 && theme.green.g == 0xc7 && theme.cyan.b == 0xda);
   const Palette dark(theme);
   CHECK(contrast(dark.coral, theme.bg) >= 3);
   CHECK(contrast(ink_for(dark.coral), dark.coral) >= 4.5);
-  colors.foreground = axtui::rgb(0x181820);
-  colors.palette[1] = axtui::rgb(0xf7e9dd);  // poorly contrasted terminal colors are adjusted
-  const auto light_theme = axtui::Theme::for_terminal(axtui::rgb(0xf8f6f2), colors);
+  colors.foreground = tuitron::rgb(0x181820);
+  colors.palette[1] = tuitron::rgb(0xf7e9dd);  // poorly contrasted terminal colors are adjusted
+  const auto light_theme = tuitron::Theme::for_terminal(tuitron::rgb(0xf8f6f2), colors);
   const Palette light(light_theme);
-  axtui::TerminalColors fallback;
-  fallback.palette[7] = axtui::rgb(0xabcdef);
-  CHECK(axtui::Theme::for_terminal(axtui::rgb(0), fallback).fg.r == 0xab);
+  tuitron::TerminalColors fallback;
+  fallback.palette[7] = tuitron::rgb(0xabcdef);
+  CHECK(tuitron::Theme::for_terminal(tuitron::rgb(0), fallback).fg.r == 0xab);
   CHECK(contrast(light.coral, light_theme.bg) >= 3);
   CHECK(contrast(ink_for(light.coral), light.coral) >= 4.5);
 }

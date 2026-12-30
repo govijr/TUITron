@@ -1,6 +1,6 @@
 {
   "$comment": "Dependencies for Windows builds through vcpkg (pass -DCMAKE_TOOLCHAIN_FILE=<vcpkg>/scripts/buildsystems/vcpkg.cmake). On macOS, brew install sdl3 sdl3_ttf zig; on Linux, see the CI workflow.",
-  "name": "axtui",
+  "name": "tuitron",
   "version-string": "0.2.0",
   "dependencies": [
     "sdl3",

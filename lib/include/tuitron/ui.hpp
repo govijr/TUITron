@@ -2,9 +2,9 @@
 //
 //   int main() {
 //     int count = 0;
-//     return axtui::run([&](axtui::Ui& ui) {
+//     return tuitron::run([&](tuitron::Ui& ui) {
 //       if (ui.pressed('q')) ui.quit();
-//       return axtui::button(ui, "Clicked " + std::to_string(count), [&] { ++count; });
+//       return tuitron::button(ui, "Clicked " + std::to_string(count), [&] { ++count; });
 //     });
 //   }
 //
@@ -21,11 +21,11 @@
 #include <unordered_map>
 #include <vector>
 
-#include "axtui/loop.hpp"
-#include "axtui/node.hpp"
-#include "axtui/theme.hpp"
+#include "tuitron/loop.hpp"
+#include "tuitron/node.hpp"
+#include "tuitron/theme.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 struct RunOptions {
   std::string font;                 // the system's monospaced font if empty
@@ -135,4 +135,4 @@ class Runtime : public App {
   bool stale_ = true;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

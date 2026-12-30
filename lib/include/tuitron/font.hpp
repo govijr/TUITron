@@ -4,9 +4,9 @@
 #include <string>
 #include <string_view>
 
-#include "axtui/canvas.hpp"
+#include "tuitron/canvas.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 class Font {
  public:
@@ -34,4 +34,4 @@ class Font {
   std::unique_ptr<Impl> p_;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

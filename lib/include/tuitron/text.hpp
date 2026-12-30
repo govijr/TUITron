@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-namespace axtui {
+namespace tuitron {
 
 // Decodes the character at `i` and moves past it. Invalid bytes become U+FFFD.
 char32_t decode(std::string_view s, size_t& i);
@@ -28,4 +28,4 @@ std::string visible(std::string_view s);
 
 std::string base64(std::string_view s);
 
-}  // namespace axtui
+}  // namespace tuitron

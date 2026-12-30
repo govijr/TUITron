@@ -1,6 +1,6 @@
 # Updates
 
-Apps made with AXTUI Desktop can update themselves. A few seconds after starting, the app checks a feed you host. If
+Apps made with TUItron Desktop can update themselves. A few seconds after starting, the app checks a feed you host. If
 there's a newer version it downloads it in the background, checks its signature, and asks the user:
 
 > **Draw Test 1.3.0 is ready to install.** You have 1.2.0.
@@ -21,14 +21,14 @@ installer or the zip).
 1. Make a signing key once per app:
 
    ```bash
-   axtui keygen
+   tuitron keygen
    ```
 
-   This writes the private key to `~/.axtui/keys/<app id>.key`, readable only by you. It prints an `[update]` section
+   This writes the private key to `~/.tuitron/keys/<app id>.key`, readable only by you. It prints an `[update]` section
    holding the public key. Keep the private key secret and back it up. Apps only accept updates signed with it, so if
    you lose it, users have to reinstall by hand to get any later version.
 
-2. Add that section to `axtui.toml`, with the address where you'll host the feed:
+2. Add that section to `tuitron.toml`, with the address where you'll host the feed:
 
    ```toml
    [update]
@@ -39,14 +39,14 @@ installer or the zip).
 
    The feed must use `https://`. `http://` is accepted only for `localhost` and `127.0.0.1`, for testing.
 
-3. Ship the first version with this config, as usual (`axtui package`).
+3. Ship the first version with this config, as usual (`tuitron package`).
 
 ## Releasing a new version
 
 Raise `app.version`, then run:
 
 ```bash
-axtui release --notes "Faster startup."
+tuitron release --notes "Faster startup."
 ```
 
 This builds the app and makes `dist/update/MyApp-1.3.0-macos-arm64.tar.gz`. If `macos.notarize` is set, the app is
@@ -54,10 +54,10 @@ notarized and stapled first. It signs the archive and writes `dist/update/feed.j
 folder, **the feed last**, so it never points at a file that isn't there yet. Any static host works: GitHub Releases,
 S3, a web server. Pass `--url` if the archives live somewhere other than the feed's folder.
 
-To ship for several platforms, run `axtui release` on each one into the same `dist/update` folder, or merge the
+To ship for several platforms, run `tuitron release` on each one into the same `dist/update` folder, or merge the
 feeds. Each run adds its platform to a feed for the same version.
 
-In CI, put the key file's last line in a secret named `AXTUI_UPDATE_KEY`, or pass `--key FILE`.
+In CI, put the key file's last line in a secret named `TUITRON_UPDATE_KEY`, or pass `--key FILE`.
 
 ## The feed
 
@@ -98,7 +98,7 @@ as numbers (1.10 is after 1.9), and a pre-release such as `1.3.0-beta.1` comes b
 
 - If the folder the app is in can't be written to, the check says so before downloading anything.
 - macOS runs apps opened straight from Downloads from a read-only copy. Moving the app to Applications fixes that.
-- Apps built with `axtui build` and run from `dist/` on a Mac, and Linux app folders, don't update themselves. Use
+- Apps built with `tuitron build` and run from `dist/` on a Mac, and Linux app folders, don't update themselves. Use
   the menu's Check for Updates to see the reason.
 - On Windows, everything the app came with is replaced, its `app` folder included. Keep the user's files somewhere else, such
   as `%APPDATA%`. Files with other names beside the `.exe` are left alone. An update that's waiting isn't installed while the

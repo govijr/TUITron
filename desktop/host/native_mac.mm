@@ -9,10 +9,10 @@
 #include "native.hpp"
 
 namespace {
-axhost::MenuHooks g_hooks;
+tuihost::MenuHooks g_hooks;
 }
 
-namespace axhost {
+namespace tuihost {
 // A command chosen anywhere in the native UI, for the main loop.
 void push_command(Command c) {
   SDL_Event e;
@@ -21,27 +21,27 @@ void push_command(Command c) {
   e.user.code = static_cast<Sint32>(c);
   SDL_PushEvent(&e);
 }
-}  // namespace axhost
+}  // namespace tuihost
 
-@interface AxtuiMenuTarget : NSObject <NSMenuItemValidation>
+@interface TuitronMenuTarget : NSObject <NSMenuItemValidation>
 @end
 
-@implementation AxtuiMenuTarget
+@implementation TuitronMenuTarget
 - (void)perform:(NSMenuItem*)item {
-  axhost::push_command(static_cast<axhost::Command>(item.tag));
+  tuihost::push_command(static_cast<tuihost::Command>(item.tag));
 }
 - (BOOL)validateMenuItem:(NSMenuItem*)item {
-  const auto c = static_cast<axhost::Command>(item.tag);
+  const auto c = static_cast<tuihost::Command>(item.tag);
   const bool on = !g_hooks.enabled || g_hooks.enabled(c);
-  if (c == axhost::Command::Settings) item.hidden = !on;  // most programs have none
+  if (c == tuihost::Command::Settings) item.hidden = !on;  // most programs have none
   return on;
 }
 @end
 
-namespace axhost {
+namespace tuihost {
 namespace {
 
-AxtuiMenuTarget* g_target = nil;
+TuitronMenuTarget* g_target = nil;
 
 NSMenuItem* command(NSMenu* menu, NSString* title, Command c, NSString* key, NSEventModifierFlags mods = NSEventModifierFlagCommand) {
   NSMenuItem* item = [menu addItemWithTitle:title action:@selector(perform:) keyEquivalent:key];
@@ -70,7 +70,7 @@ NSMenu* submenu(NSMenu* bar, NSString* title) {
 void install_menu(const std::string& app_name, MenuHooks hooks) {
   @autoreleasepool {
     g_hooks = std::move(hooks);
-    if (!g_target) g_target = [[AxtuiMenuTarget alloc] init];
+    if (!g_target) g_target = [[TuitronMenuTarget alloc] init];
     NSString* name = [NSString stringWithUTF8String:app_name.c_str()];
     if (!name) name = @"App";
     NSMenu* bar = [[NSMenu alloc] initWithTitle:@""];
@@ -249,4 +249,4 @@ TitlebarArea style_titlebar(SDL_Window* window, Titlebar style, float band, std:
   return area;
 }
 
-}  // namespace axhost
+}  // namespace tuihost

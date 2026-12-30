@@ -1,4 +1,4 @@
-#include "axtui/direct.hpp"
+#include "tuitron/direct.hpp"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -12,10 +12,10 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "axtui/log.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/log.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 using wire::Value;
 
@@ -54,14 +54,14 @@ void set_mods(Event& e, const Value& m) {
 }  // namespace
 
 std::unique_ptr<DirectLink> DirectLink::connect(int timeout_ms) {
-  const char* v = std::getenv("AXTUI_DIRECT");
+  const char* v = std::getenv("TUITRON_DIRECT");
   if (!v || !*v) return nullptr;
   // To compare with, or to rule drawing mode out: draw through the terminal as anywhere else.
-  if (const char* off = std::getenv("AXTUI_NO_DIRECT"); off && std::string(off) == "1") return nullptr;
+  if (const char* off = std::getenv("TUITRON_NO_DIRECT"); off && std::string(off) == "1") return nullptr;
   char* end = nullptr;
   const long fd = std::strtol(v, &end, 10);
   // Programs this one starts shouldn't think they can draw in the window too.
-  unsetenv("AXTUI_DIRECT");
+  unsetenv("TUITRON_DIRECT");
   if (!end || *end || fd < 0) return nullptr;
   int type = 0;
   socklen_t len = sizeof type;
@@ -336,4 +336,4 @@ void DirectLink::send(const Value& message) {
   }
 }
 
-}  // namespace axtui
+}  // namespace tuitron

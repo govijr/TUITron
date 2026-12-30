@@ -10,9 +10,9 @@ labels: bug
 
 **Where**
 - OS and version:
-- Library app or AXTUI Desktop (`axtui` / `axtui-host`):
+- Library app or TUItron Desktop (`tuitron` / `tuitron-host`):
 - Terminal and version (for library apps):
-- AXTUI commit:
+- TUItron commit:
 
 **Logs**
-For library apps, run with `AXTUI_LOG=axtui.log`; for AXTUI Desktop, `AXTUI_HOST_LOG=host.log`. Attach the file.
+For library apps, run with `TUITRON_LOG=tuitron.log`; for TUItron Desktop, `TUITRON_HOST_LOG=host.log`. Attach the file.

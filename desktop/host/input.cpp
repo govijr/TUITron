@@ -2,7 +2,7 @@
 
 #include <vector>
 
-namespace axhost {
+namespace tuihost {
 namespace {
 
 GhosttyKey to_key(SDL_Scancode sc) {
@@ -236,4 +236,4 @@ std::string Input::focus(GhosttyTerminal term, bool gained) {
   return encode([&](uint8_t* b, size_t n, size_t* w) { return ghostty_focus_encode(gained ? GHOSTTY_FOCUS_GAINED : GHOSTTY_FOCUS_LOST, b, n, w); });
 }
 
-}  // namespace axhost
+}  // namespace tuihost

@@ -4,11 +4,11 @@
 #include <map>
 #include <unordered_map>
 
-#include "axtui/font.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/font.hpp"
+#include "tuitron/text.hpp"
 #include "ft.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 struct Font::Impl {
   ft::FontRef regular, bold;
@@ -101,4 +101,4 @@ float Font::draw(Canvas& c, std::string_view s, float x, float y, Color color, b
   return x - start;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

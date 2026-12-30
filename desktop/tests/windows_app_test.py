@@ -1,6 +1,6 @@
 """The real app window on Windows: a terminal program in it, its tray icon, the native API, and an agent.
 
-windows_app_test.py path/to/axtui.exe folder/for/screenshots
+windows_app_test.py path/to/tuitron.exe folder/for/screenshots
 """
 import ctypes
 import json
@@ -13,7 +13,7 @@ import threading
 import time
 from ctypes import wintypes
 
-AXTUI = os.path.abspath(sys.argv[1])
+TUITRON = os.path.abspath(sys.argv[1])
 SHOTS = pathlib.Path(sys.argv[2])
 SHOTS.mkdir(parents=True, exist_ok=True)
 CLIENT = pathlib.Path(__file__).resolve().parents[2] / "clients" / "python"
@@ -72,11 +72,11 @@ class App:
         self.folder = pathlib.Path(folder) / name
         self.folder.mkdir()
         (self.folder / "app.py").write_text(program, encoding="utf-8")
-        (self.folder / "axtui.toml").write_text(
-            f'[app]\nname = "{name}"\nid = "dev.axtui.test.{name.lower()}"\ncommand = ["python", "app.py"]\ncwd = "."\n'
+        (self.folder / "tuitron.toml").write_text(
+            f'[app]\nname = "{name}"\nid = "dev.tuitron.test.{name.lower()}"\ncommand = ["python", "app.py"]\ncwd = "."\n'
             f'[window]\nsize = "70x18"\n{extra}\n[env]\nPYTHONPATH = {json.dumps(str(CLIENT))}\n', encoding="utf-8")
-        host = str(pathlib.Path(AXTUI).with_name("axtui-host.exe"))
-        self.process = subprocess.Popen([host, "--config", str(self.folder / "axtui.toml")], stderr=subprocess.PIPE, text=True)
+        host = str(pathlib.Path(TUITRON).with_name("tuitron-host.exe"))
+        self.process = subprocess.Popen([host, "--config", str(self.folder / "tuitron.toml")], stderr=subprocess.PIPE, text=True)
 
     def main(self, visible=True):
         return next((w for w, t, k in windows(self.process.pid, visible) if k == "SDL_app"), None)
@@ -87,9 +87,9 @@ class App:
 
 
 PROGRAM = """
-import sys, time, axtui_native
+import sys, time, tuitron_native
 out = open("said.txt", "w", buffering=1, encoding="utf-8")
-app = axtui_native.connect()
+app = tuitron_native.connect()
 for e in ("menu", "setting", "notify"):
     app.on(e, lambda m: print({k: v for k, v in m.items() if k != "t"}, file=out))
 app.menu([{"title": "File", "items": [{"id": "go", "title": "Go", "key": "cmd+g"}, {"separator": True}, {"id": "off", "title": "Off", "enabled": False}]}])
@@ -109,7 +109,7 @@ while True:
 
 class Agent:
     def __init__(self, app):
-        self.p = subprocess.Popen([AXTUI, "mcp", "--config", str(app.folder / "axtui.toml")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+        self.p = subprocess.Popen([TUITRON, "mcp", "--config", str(app.folder / "tuitron.toml")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
         self.n = 0
         self.call("initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": "CI Agent"}})
 
@@ -163,7 +163,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     check("you said grüße" in screen, "and types: " + screen)
     check("go: File > Go" in agent.tool("list_commands"), "and sees the commands")
     agent.tool("type_text", text="settings\n")
-    box = wait(lambda: next((w for w, t, k in windows(app.process.pid) if k == "AxtuiSettings"), None))
+    box = wait(lambda: next((w for w, t, k in windows(app.process.pid) if k == "TuitronSettings"), None))
     check(box, "the settings window opens")
     if box:
         time.sleep(0.5)
@@ -220,7 +220,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     threading.Thread(target=answer, args=(app, 2, None)).start()  # IDCANCEL: Don't Allow
     check("doesn't allow" in agent.tool("read_screen"), "an agent that's refused gets nothing")
     agent.close()
-    helper = next((w for w, t, k in windows(app.process.pid, False) if k == "AxtuiHelper"), None)
+    helper = next((w for w, t, k in windows(app.process.pid, False) if k == "TuitronHelper"), None)
     check(helper, "it has a tray icon")
     app.process.terminate()
     app.process.wait(10)

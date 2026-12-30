@@ -16,9 +16,9 @@
 #include <unistd.h>
 #endif
 
-namespace axhost {
+namespace tuihost {
 
-using axtui::wire::Value;
+using tuitron::wire::Value;
 
 namespace {
 constexpr int kVersion = 1;
@@ -30,7 +30,7 @@ Direct::Direct(std::function<void()> wake) : wake_(std::move(wake)) {
   // A name nobody can guess, though only this user could open it anyway.
   unsigned char random[16];
   if (BCryptGenRandom(nullptr, random, sizeof random, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return;
-  std::string name = "\\\\.\\pipe\\axtui-";
+  std::string name = "\\\\.\\pipe\\tuitron-";
   for (unsigned char c : random) name += "0123456789abcdef"[c >> 4], name += "0123456789abcdef"[c & 15];
   from_ = std::make_unique<Endpoint>(wake_), to_ = std::make_unique<Endpoint>(wake_);
   std::string error;
@@ -56,7 +56,7 @@ std::vector<Value> Direct::pump(bool& changed) {
       native_ = false;
       outbox_.clear();
     } else if (c.data.empty()) {
-      lines_ = axtui::wire::Lines();
+      lines_ = tuitron::wire::Lines();
     } else {
       lines_.feed(c.data.data(), c.data.size());
       read_lines(out, changed);
@@ -75,7 +75,7 @@ void Direct::flush() {
 
 void Direct::send(const Value& message) {
   if (pipe_.empty()) return;
-  outbox_ += axtui::wire::dump(message) + "\n";
+  outbox_ += tuitron::wire::dump(message) + "\n";
   flush();
   if (outbox_.size() > (1u << 20)) outbox_.clear();
 }
@@ -96,7 +96,7 @@ Direct::Direct(std::function<void()> wake) : wake_(std::move(wake)) {
 #endif
   // A private folder for the surfaces: only this user can open them.
   std::error_code ec;
-  std::string tmpl = (std::filesystem::temp_directory_path(ec) / "axtui-XXXXXX").string();
+  std::string tmpl = (std::filesystem::temp_directory_path(ec) / "tuitron-XXXXXX").string();
   if (mkdtemp(tmpl.data())) dir_ = tmpl;
 }
 
@@ -202,7 +202,7 @@ void Direct::resize(const Metrics& m) {
 
 void Direct::send(const Value& message) {
   if (fd_ < 0 || closed_) return;
-  outbox_ += axtui::wire::dump(message);
+  outbox_ += tuitron::wire::dump(message);
   outbox_ += '\n';
   flush();
 }
@@ -230,7 +230,7 @@ void Direct::read_lines(std::vector<Value>& out, bool& changed) {
   std::string line;
   while (lines_.next(line)) {
     Value m;
-    if (!axtui::wire::parse(line, m) || m.kind != Value::Kind::Object) continue;  // not ours to fix: skip it
+    if (!tuitron::wire::parse(line, m) || m.kind != Value::Kind::Object) continue;  // not ours to fix: skip it
     const std::string t = m.type();
     if (t == "hello") {
       if (m.num("version") < 1) continue;
@@ -287,4 +287,4 @@ void Direct::presented(const Value& present) {
   send(Value::message("presented").set("generation", present.num("generation")));
 }
 
-}  // namespace axhost
+}  // namespace tuihost

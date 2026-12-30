@@ -1,4 +1,4 @@
-# Settings shared by every part of AXTUI. Included once by the top-level project, and by the parts that can be
+# Settings shared by every part of TUItron. Included once by the top-level project, and by the parts that can be
 # built on their own (desktop/, examples/globe, examples/sysmon).
 include_guard(GLOBAL)
 
@@ -9,15 +9,15 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-option(AXTUI_SANITIZE "Build with ASan and UBSan" OFF)
-if(AXTUI_SANITIZE)
+option(TUITRON_SANITIZE "Build with ASan and UBSan" OFF)
+if(TUITRON_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-# axtui_defaults(target...): warnings for every target; for Release, link-time optimization, and for
+# tuitron_defaults(target...): warnings for every target; for Release, link-time optimization, and for
 # executables on macOS, dropping unused code and libraries.
-function(axtui_defaults)
+function(tuitron_defaults)
   foreach(target IN LISTS ARGN)
     if(MSVC)
       target_compile_options(${target} PRIVATE /W4)
@@ -34,9 +34,9 @@ function(axtui_defaults)
   endforeach()
 endfunction()
 
-# axtui_library(): makes the axtui target available to a part built on its own.
-function(axtui_library)
-  if(NOT TARGET axtui)
+# tuitron_library(): makes the tuitron target available to a part built on its own.
+function(tuitron_library)
+  if(NOT TARGET tuitron)
     add_subdirectory(${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../lib ${CMAKE_BINARY_DIR}/lib)
   endif()
 endfunction()

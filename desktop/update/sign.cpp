@@ -19,7 +19,7 @@
 #endif
 #endif
 
-namespace axhost::sign {
+namespace tuihost::sign {
 
 // ---- SHA-512 (FIPS 180-4) ----
 
@@ -541,4 +541,4 @@ std::optional<std::string> unbase64(std::string_view text) {
   return out;
 }
 
-}  // namespace axhost::sign
+}  // namespace tuihost::sign

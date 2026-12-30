@@ -13,7 +13,7 @@
 
 #include "endpoint.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 namespace {
 constexpr size_t kMaxPending = 4u << 20;  // a client that stops reading is dropped, not kept for
@@ -225,4 +225,4 @@ void Endpoint::close(int client) {
   p_->nudge();
 }
 
-}  // namespace axhost
+}  // namespace tuihost

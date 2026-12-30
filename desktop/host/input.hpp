@@ -9,7 +9,7 @@
 
 #include "renderer.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 class Input {
  public:
@@ -48,4 +48,4 @@ class Input {
   int last_button_ = 0;
 };
 
-}  // namespace axhost
+}  // namespace tuihost

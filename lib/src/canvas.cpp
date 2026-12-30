@@ -1,9 +1,9 @@
-#include "axtui/canvas.hpp"
+#include "tuitron/canvas.hpp"
 
 #include <cmath>
 #include <cstring>
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 // The first and last pixel of a range, kept within the clip. Any number is safe, because
@@ -377,4 +377,4 @@ void Canvas::glyph(const Glyph& g, int x, int baseline, Color c) {
   }
 }
 
-}  // namespace axtui
+}  // namespace tuitron

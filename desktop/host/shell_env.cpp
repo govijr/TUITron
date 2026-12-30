@@ -2,9 +2,9 @@
 
 #if defined(_WIN32)
 
-namespace axhost {
+namespace tuihost {
 std::vector<std::pair<std::string, std::string>> login_shell_env(std::string&) { return {}; }
-}  // namespace axhost
+}  // namespace tuihost
 
 #else
 
@@ -20,7 +20,7 @@ std::vector<std::pair<std::string, std::string>> login_shell_env(std::string&) {
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace axhost {
+namespace tuihost {
 
 std::vector<std::pair<std::string, std::string>> login_shell_env(std::string& error) {
   std::string shell;
@@ -29,7 +29,7 @@ std::vector<std::pair<std::string, std::string>> login_shell_env(std::string& er
   if (shell.empty()) shell = "/bin/sh";
 
   // Startup files may print things; everything before the marker is ignored.
-  static const char kMarker[] = "__AXTUI_ENV_7f3a__";
+  static const char kMarker[] = "__TUITRON_ENV_7f3a__";
   const std::string script = std::string("printf '%s\\n' ") + kMarker + "; env -0";
 
   int out[2];
@@ -107,6 +107,6 @@ std::vector<std::pair<std::string, std::string>> login_shell_env(std::string& er
   return env;
 }
 
-}  // namespace axhost
+}  // namespace tuihost
 
 #endif

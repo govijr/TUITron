@@ -1,11 +1,11 @@
 # The library's own tests. Each example's tests live beside it.
-add_executable(axtui_tests unit.cpp)
-target_link_libraries(axtui_tests PRIVATE axtui)
-add_test(NAME unit COMMAND axtui_tests)
+add_executable(tuitron_tests unit.cpp)
+target_link_libraries(tuitron_tests PRIVATE tuitron)
+add_test(NAME unit COMMAND tuitron_tests)
 
 # A small app that shows which keys are held, for the terminal test.
 add_executable(keys_app apps/keys.cpp)
-target_link_libraries(keys_app PRIVATE axtui)
+target_link_libraries(keys_app PRIVATE tuitron)
 
 # Runs apps in a fake terminal that understands kitty graphics, and checks what it would show.
 find_package(Python3 COMPONENTS Interpreter)

@@ -1,9 +1,9 @@
-#include "axtui/ui.hpp"
+#include "tuitron/ui.hpp"
 
 #include <cmath>
 #include <cstdio>
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 // Without release events, a key counts as held for this long after each press.
@@ -260,4 +260,4 @@ int run(AppView view, RunOptions options) {
   return app.code();
 }
 
-}  // namespace axtui
+}  // namespace tuitron

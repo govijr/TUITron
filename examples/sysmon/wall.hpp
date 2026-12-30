@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "axtui/ui.hpp"
+#include "tuitron/ui.hpp"
 #include "model.hpp"
 
 namespace sysmon {
@@ -38,7 +38,7 @@ uint64_t machine_seed(const Rates& r);
 std::vector<std::string> wall_labels(const Rates& r);
 
 // Draws one frame, and moves on by the time since the last one. Stops moving while paused.
-axtui::Node wall(axtui::Ui& ui, const Rates& r, WallState& st, bool paused);
+tuitron::Node wall(tuitron::Ui& ui, const Rates& r, WallState& st, bool paused);
 
 // Starts again from a new seed, drawn from what is running now.
 void reroll(WallState& st, const Rates& r);

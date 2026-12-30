@@ -53,7 +53,7 @@ events are kept only for this run; their chart times are approximate when sampli
 
 Sysmon checks terminal colors every two seconds. It uses the reported foreground, background and ANSI palette;
 when foreground or background is unavailable (including in Rex 1.0.2), it approximates them with ANSI colors 7 and 0.
-Other missing colors use AXTUI defaults, and accents may be adjusted for readability. Screenshot mode uses the
+Other missing colors use TUItron defaults, and accents may be adjusted for readability. Screenshot mode uses the
 default palette because it has no terminal to query.
 
 | Keys | |

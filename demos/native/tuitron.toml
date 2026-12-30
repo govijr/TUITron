@@ -1,9 +1,9 @@
 # A focus timer in the menu bar, with menus, settings, notifications and a save dialog, open to agents.
-# axtui run --config demos/native/axtui.toml
+# tuitron run --config demos/native/tuitron.toml
 
 [app]
 name = "Focus"
-id = "dev.axtui.demo.focus"
+id = "dev.tuitron.demo.focus"
 version = "0.1.0"
 command = ["python3", "timer.py"]
 cwd = "."

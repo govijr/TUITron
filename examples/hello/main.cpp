@@ -1,5 +1,5 @@
-#include "axtui/axtui.hpp"
-using namespace axtui;
+#include "tuitron/tuitron.hpp"
+using namespace tuitron;
 
 int main() {
   int count = 0;

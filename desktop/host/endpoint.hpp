@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace axhost {
+namespace tuihost {
 
 class Endpoint {
  public:
@@ -38,4 +38,4 @@ class Endpoint {
   std::unique_ptr<Impl> p_;
 };
 
-}  // namespace axhost
+}  // namespace tuihost

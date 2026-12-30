@@ -4,10 +4,10 @@
 #include <optional>
 #include <unordered_map>
 
-#include "axtui/face.hpp"
+#include "tuitron/face.hpp"
 #include "ft.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 struct Face::Impl {
   ft::FontRef font;
@@ -87,4 +87,4 @@ float Face::space() {
 FaceStyle Face::style() const { return p_->style; }
 std::string Face::name() const { return ft::full_name(p_->font); }
 
-}  // namespace axtui
+}  // namespace tuitron

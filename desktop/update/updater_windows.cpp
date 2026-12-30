@@ -11,11 +11,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-namespace axhost::update {
+namespace tuihost::update {
 
 namespace {
 
-constexpr const wchar_t* kFrom = L"AXTUI_UPDATED_FROM";
+constexpr const wchar_t* kFrom = L"TUITRON_UPDATED_FROM";
 
 fs::path own_exe() {
   std::wstring buf(32768, L'\0');
@@ -63,8 +63,8 @@ void set_listed_version(const Settings& s, const std::string& version) {
 std::optional<fs::path> current_app(std::string& why) {
   const fs::path dir = own_exe().parent_path();
   std::error_code ec;
-  if (fs::is_regular_file(dir / "axtui.toml", ec)) return dir;
-  why = "it isn't running as an app (axtui build makes one)";
+  if (fs::is_regular_file(dir / "tuitron.toml", ec)) return dir;
+  why = "it isn't running as an app (tuitron build makes one)";
   return std::nullopt;
 }
 
@@ -88,7 +88,7 @@ std::optional<fs::path> find_app(const Settings& s, const fs::path& unpacked) {
   std::vector<fs::path> programs;
   for (const auto& e : fs::directory_iterator(unpacked, ec))
     if (e.is_regular_file() && e.path().extension() == ".exe") programs.push_back(e.path());
-  if (programs.size() != 1 || !fs::is_regular_file(unpacked / "axtui.toml", ec)) return std::nullopt;
+  if (programs.size() != 1 || !fs::is_regular_file(unpacked / "tuitron.toml", ec)) return std::nullopt;
   // The app may have a new name, but shortcuts open the old one's file.
   if (const fs::path own = own_exe(); fs::equivalent(own.parent_path(), s.app, ec) && programs[0].filename() != own.filename()) {
     fs::rename(programs[0], unpacked / own.filename(), ec);
@@ -99,7 +99,7 @@ std::optional<fs::path> find_app(const Settings& s, const fs::path& unpacked) {
 
 bool install(const Settings& s, const Prepared& p, std::string& error) {
   std::error_code ec;
-  if (!fs::exists(p.staged / "axtui.toml", ec)) {
+  if (!fs::exists(p.staged / "tuitron.toml", ec)) {
     error = "the update is gone from " + p.staged.string();
     return false;
   }
@@ -165,4 +165,4 @@ bool relaunch(const fs::path& app) {
   return p != nullptr;
 }
 
-}  // namespace axhost::update
+}  // namespace tuihost::update

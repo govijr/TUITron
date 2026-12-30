@@ -4,7 +4,7 @@
 #include <string_view>
 #include <vector>
 
-namespace axtui {
+namespace tuitron {
 
 enum class Key { None, Char, Enter, Tab, Backspace, Delete, Escape, Up, Down, Left, Right, Home, End, PageUp, PageDown };
 
@@ -40,4 +40,4 @@ class InputParser {
   bool pasting_ = false;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

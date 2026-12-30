@@ -10,7 +10,7 @@
 
 #include "renderer.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 class Selection {
  public:
@@ -52,4 +52,4 @@ class Selection {
   bool rectangle_ = false;
 };
 
-}  // namespace axhost
+}  // namespace tuihost

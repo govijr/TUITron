@@ -1,7 +1,7 @@
-#include "axtui/theme.hpp"
-#include "axtui/terminal.hpp"
+#include "tuitron/theme.hpp"
+#include "tuitron/terminal.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 Theme Theme::for_background(Color bg) {
   Theme t;
@@ -55,4 +55,4 @@ Look Look::raised() const {
   return l;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

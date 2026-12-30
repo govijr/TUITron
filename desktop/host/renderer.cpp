@@ -6,7 +6,7 @@
 
 #include "native.hpp"
 
-namespace axhost {
+namespace tuihost {
 namespace {
 
 std::vector<std::string> default_fonts() {
@@ -147,7 +147,7 @@ void Renderer::cover(const std::string& text, int style) {
     bool have = TTF_FontHasGlyph(fonts_[style], c);
     for (size_t f = 0; f < fallback_fonts_.size() && !have; ++f) have = TTF_FontHasGlyph(fallback_fonts_[f], c);
     if (have) continue;
-    const std::string file = axhost::font_file_for(c);
+    const std::string file = tuihost::font_file_for(c);
     if (file.empty() || !fallback_files_.insert(file).second) {
       uncovered_.insert(c);
       continue;
@@ -295,7 +295,7 @@ void Renderer::draw_images(GhosttyTerminal term, const Layout& layout, GhosttyIm
     const SDL_FRect dst{static_cast<float>(layout.left + p.col * static_cast<int>(layout.grid.cell_w) + static_cast<int>(p.offset_x)),
                         static_cast<float>(layout.top + p.row * static_cast<int>(layout.grid.cell_h) + static_cast<int>(p.offset_y)),
                         static_cast<float>(p.width), static_cast<float>(p.height)};
-    // Pixel for pixel when the sizes match (AXTUI draws at the screen's own resolution), smooth otherwise.
+    // Pixel for pixel when the sizes match (TUItron draws at the screen's own resolution), smooth otherwise.
     SDL_SetTextureScaleMode(tex, p.src_w == p.width && p.src_h == p.height ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     SDL_RenderTexture(sdl_, tex, &src, &dst);
   }
@@ -482,4 +482,4 @@ float Renderer::draw_composing(const std::string& text, float x, float y, Ghostt
   return w;
 }
 
-}  // namespace axhost
+}  // namespace tuihost

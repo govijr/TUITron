@@ -11,19 +11,19 @@
 #include <thread>
 #include <vector>
 
-#include "axtui/canvas.hpp"
-#include "axtui/direct.hpp"
-#include "axtui/wire.hpp"
+#include "tuitron/canvas.hpp"
+#include "tuitron/direct.hpp"
+#include "tuitron/wire.hpp"
 #include "direct.hpp"
 
-using namespace axhost;
-using axtui::wire::Value;
+using namespace tuihost;
+using tuitron::wire::Value;
 
 static int failures = 0;
 #define CHECK(x) ((x) ? void() : (void)(++failures, std::printf("%s:%d: failed: %s\n", __FILE__, __LINE__, #x)))
 
 static void wire_tests() {
-  using namespace axtui::wire;
+  using namespace tuitron::wire;
   Value v;
   CHECK(parse(R"({"t":"key","mods":["shift","ctrl"],"x":12.5,"ok":true,"n":null,"s":"a\"b\\c\né😀"})", v));
   CHECK(v.type() == "key");
@@ -78,7 +78,7 @@ static void native_tests() {
   char buf[512];
   const ssize_t n = ::read(program, buf, sizeof buf);
   Value hello;
-  CHECK(n > 0 && axtui::wire::parse(std::string(buf, static_cast<size_t>(n)), hello) && hello.has("features", "menu") && !hello.has("features", "dialog"));
+  CHECK(n > 0 && tuitron::wire::parse(std::string(buf, static_cast<size_t>(n)), hello) && hello.has("features", "menu") && !hello.has("features", "dialog"));
   say("{\"t\":\"end\"}\n");
   CHECK(pump_until(d, got, [&] { return !d.connected(); }));
   say("{\"t\":\"hello\",\"version\":1,\"draw\":false}\n");
@@ -97,8 +97,8 @@ static void link_tests() {
   m.width = 160, m.height = 64, m.cell_w = 8, m.cell_h = 16, m.scale = 2, m.background = "102030";
   d.resize(m);  // before the program says hello: remembered, nothing sent
 
-  std::unique_ptr<axtui::DirectLink> link;
-  std::thread program([&] { link = axtui::DirectLink::connect_fd(program_fd, 2000); });
+  std::unique_ptr<tuitron::DirectLink> link;
+  std::thread program([&] { link = tuitron::DirectLink::connect_fd(program_fd, 2000); });
   std::vector<Value> got;
   CHECK(pump_until(d, got, [&] { return d.active(); }));
   d.resize(m);
@@ -110,8 +110,8 @@ static void link_tests() {
   CHECK(d.surface().generation == link->surface().generation);
 
   // A whole frame, then one small change: only that part is told.
-  axtui::Canvas c(160, 64);
-  c.clear(axtui::rgb(0x336699));
+  tuitron::Canvas c(160, 64);
+  c.clear(tuitron::rgb(0x336699));
   CHECK(link->present(c));
   got.clear();
   CHECK(pump_until(d, got, [&] { return !got.empty(); }));
@@ -120,11 +120,11 @@ static void link_tests() {
   CHECK(rects.size() == 1 && rects[0].w == 160 && rects[0].h == 64);
   CHECK(d.surface().pixels[0] == 0x33 && d.surface().pixels[2] == 0x99 && d.surface().pixels[3] == 255);
 
-  c.rect({20, 10, 4, 3}, axtui::rgb(0xff0000));
+  c.rect({20, 10, 4, 3}, tuitron::rgb(0xff0000));
   CHECK(link->present(c));  // the window hasn't taken the first yet: this one waits
   CHECK(link->frames() == 1);
   d.presented(got[0]);
-  std::vector<axtui::Event> events;
+  std::vector<tuitron::Event> events;
   for (int i = 0; i < 100 && link->frames() == 1; ++i) {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
     CHECK(link->read(events, false));
@@ -157,8 +157,8 @@ static void link_tests() {
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
     CHECK(link->read(events, false));
   }
-  using axtui::Event;
-  using axtui::Key;
+  using tuitron::Event;
+  using tuitron::Key;
   CHECK(events.size() == 8);
   if (events.size() == 8) {
     CHECK(events[0].key == Key::Char && events[0].text == "A" && events[0].shift && events[0].code == U'a');
@@ -203,7 +203,7 @@ static void link_tests() {
   link.reset();
   bool ended = false;
   CHECK(pump_until(d, got, [&] { return !d.active(); }));
-  std::thread second([&] { link = axtui::DirectLink::connect_fd(dup(shell_fd), 2000); });
+  std::thread second([&] { link = tuitron::DirectLink::connect_fd(dup(shell_fd), 2000); });
   CHECK(pump_until(d, got, [&] { return d.active(); }));
   d.resize(m);
   second.join();
@@ -238,7 +238,7 @@ static void silent_tests() {
   int fds[2];
   CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
   const auto t0 = std::chrono::steady_clock::now();
-  CHECK(axtui::DirectLink::connect_fd(fds[0], 100) == nullptr);
+  CHECK(tuitron::DirectLink::connect_fd(fds[0], 100) == nullptr);
   CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500));
   ::close(fds[1]);
 }

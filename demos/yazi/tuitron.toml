@@ -1,10 +1,10 @@
-# yazi, the file manager, as a desktop app. Its picture previews use kitty graphics, which AXTUI Desktop shows.
+# yazi, the file manager, as a desktop app. Its picture previews use kitty graphics, which TUItron Desktop shows.
 # It runs the `yazi` you have installed (brew install yazi); nothing is bundled.
-# axtui run --config demos/yazi/axtui.toml
+# tuitron run --config demos/yazi/tuitron.toml
 
 [app]
 name = "Yazi"
-id = "dev.axtui.demo.yazi"
+id = "dev.tuitron.demo.yazi"
 version = "0.1.0"
 icon = "icon.png"
 command = ["yazi"]

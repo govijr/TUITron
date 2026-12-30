@@ -1,7 +1,7 @@
 #pragma once
-#include "axtui/canvas.hpp"
+#include "tuitron/canvas.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 struct TerminalColors;
 
@@ -22,4 +22,4 @@ struct Look {
   Look raised() const;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

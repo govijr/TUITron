@@ -7,14 +7,14 @@
 #include <string>
 #include <utility>
 
-#include "axtui/axtui.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/tuitron.hpp"
+#include "tuitron/text.hpp"
 #include "chip.hpp"
 #include "dashboard.hpp"
 #include "format.hpp"
 #include "palette.hpp"
 
-using namespace axtui;
+using namespace tuitron;
 
 namespace sysmon {
 namespace {

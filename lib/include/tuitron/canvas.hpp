@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-namespace axtui {
+namespace tuitron {
 
 struct Rect {
   float x = 0, y = 0, w = 0, h = 0;
@@ -95,4 +95,4 @@ class Canvas {
   std::vector<Clip> clips_;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

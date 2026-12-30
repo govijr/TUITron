@@ -1,4 +1,4 @@
-// Drawing mode, the program's side (docs/drawing-mode.md): inside AXTUI Desktop, frames go into
+// Drawing mode, the program's side (docs/drawing-mode.md): inside TUItron Desktop, frames go into
 // memory shared with the window instead of through the terminal. Terminal uses this by itself
 // when the window offers it; apps don't need to know.
 #pragma once
@@ -8,11 +8,11 @@
 #include <string>
 #include <vector>
 
-#include "axtui/canvas.hpp"
-#include "axtui/input.hpp"
-#include "axtui/wire.hpp"
+#include "tuitron/canvas.hpp"
+#include "tuitron/input.hpp"
+#include "tuitron/wire.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 class DirectLink {
  public:
@@ -23,7 +23,7 @@ class DirectLink {
     std::optional<Color> background, foreground;
   };
 
-  // Connects if the window offered drawing mode (AXTUI_DIRECT), waiting up to `timeout_ms`
+  // Connects if the window offered drawing mode (TUITRON_DIRECT), waiting up to `timeout_ms`
   // for its first surface. Null if it isn't there or didn't answer.
   static std::unique_ptr<DirectLink> connect(int timeout_ms = 2000);
   // On a socket already open, such as one end of a socketpair in a test.
@@ -73,4 +73,4 @@ class DirectLink {
   uint64_t frames_ = 0, unchanged_ = 0;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

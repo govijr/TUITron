@@ -1,10 +1,10 @@
-// axtui-host: runs a terminal UI program in a desktop window, with no terminal app.
+// tuitron-host: runs a terminal UI program in a desktop window, with no terminal app.
 //
-//   axtui-host [options] [--] program [args...]
-//   axtui-host --config axtui.toml [options]
+//   tuitron-host [options] [--] program [args...]
+//   tuitron-host --config tuitron.toml [options]
 //
-// With neither, it runs the app bundled with it, described by axtui.toml in its resources folder
-// (Contents/Resources in a macOS app, beside the executable elsewhere). `axtui build` makes those.
+// With neither, it runs the app bundled with it, described by tuitron.toml in its resources folder
+// (Contents/Resources in a macOS app, beside the executable elsewhere). `tuitron build` makes those.
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -46,14 +46,14 @@
 #include "session.hpp"
 #include "shell_env.hpp"
 
-using namespace axhost;
+using namespace tuihost;
 
 namespace {
 
-constexpr const char* kVersion = AXTUI_VERSION;
+constexpr const char* kVersion = TUITRON_VERSION;
 static_assert(sizeof("\u201c") == 4, "text must be compiled as UTF-8");
 
-// AXTUI_HOST_LOG=path writes input events and the bytes sent for them, for debugging.
+// TUITRON_HOST_LOG=path writes input events and the bytes sent for them, for debugging.
 FILE* g_log = nullptr;
 
 void log_bytes(const char* what, const std::string& bytes) {
@@ -73,7 +73,7 @@ void log_bytes(const char* what, const std::string& bytes) {
 
 struct Options {
   std::vector<std::string> argv;
-  std::string title, cwd, id = "dev.axtui.host", version = kVersion;
+  std::string title, cwd, id = "dev.tuitron.host", version = kVersion;
   bool lock_title = false, shell_env = false;
   std::map<std::string, std::string> env;
   FontSpec font;
@@ -107,10 +107,10 @@ const char* titlebar_name(Titlebar t) {
 
 void usage() {
   std::printf(
-      "axtui-host %s: runs a terminal UI program in its own window.\n\n"
-      "usage: axtui-host [options] [--] program [args...]\n"
-      "       axtui-host --config axtui.toml [options]\n\n"
-      "  --config FILE       read the app's settings from an axtui.toml\n"
+      "tuitron-host %s: runs a terminal UI program in its own window.\n\n"
+      "usage: tuitron-host [options] [--] program [args...]\n"
+      "       tuitron-host --config tuitron.toml [options]\n\n"
+      "  --config FILE       read the app's settings from a tuitron.toml\n"
       "  --title TEXT        window title (default: the program's name)\n"
       "  --font PATH         a monospace .ttf, .otf or .ttc font\n"
       "  --font-size POINTS  default 13\n"
@@ -121,7 +121,7 @@ void usage() {
       "  --cwd DIR           the program's working directory\n"
       "  --shell-env         take PATH and the rest from the login shell\n"
       "  --mcp               don't open a window: be an MCP server for the app that's open (docs/agents.md)\n\n"
-      "With neither a program nor --config, runs the app bundled with it (axtui.toml).\n",
+      "With neither a program nor --config, runs the app bundled with it (tuitron.toml).\n",
       kVersion);
 }
 
@@ -134,7 +134,7 @@ bool parse_hex(const char* s, Rgb& out) {
 }
 
 void fail(const std::string& message) {
-  std::fprintf(stderr, "axtui-host: %s\n", message.c_str());
+  std::fprintf(stderr, "tuitron-host: %s\n", message.c_str());
   // Launched from the Dock or a file manager there's no terminal to print to.
   SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Couldn't start", message.c_str(), nullptr);
 }
@@ -195,7 +195,7 @@ std::optional<Options> parse(int argc, char** argv) {
   }
   if (config_path.empty() && !has_program) {
     const char* base = SDL_GetBasePath();
-    const auto bundled = std::filesystem::path(base ? base : "") / "axtui.toml";
+    const auto bundled = std::filesystem::path(base ? base : "") / "tuitron.toml";
     std::error_code ec;
     if (std::filesystem::exists(bundled, ec)) config_path = bundled.string();
   }
@@ -211,7 +211,7 @@ std::optional<Options> parse(int argc, char** argv) {
     const std::string a = argv[i];
     auto value = [&]() -> const char* {
       if (i + 1 >= argc) {
-        std::fprintf(stderr, "axtui-host: %s needs a value\n", a.c_str());
+        std::fprintf(stderr, "tuitron-host: %s needs a value\n", a.c_str());
         std::exit(2);
       }
       return argv[++i];
@@ -223,7 +223,7 @@ std::optional<Options> parse(int argc, char** argv) {
       usage();
       std::exit(0);
     } else if (a == "--version") {
-      std::printf("axtui-host %s\n", kVersion);
+      std::printf("tuitron-host %s\n", kVersion);
       std::exit(0);
     } else if (a == "--config") value();
     else if (a == "--title") o.title = value();
@@ -232,7 +232,7 @@ std::optional<Options> parse(int argc, char** argv) {
     else if (a == "--padding") o.padding = std::max(0.0f, static_cast<float>(std::atof(value())));
     else if (a == "--titlebar") {
       if (!parse_titlebar(value(), o.titlebar)) {
-        std::fprintf(stderr, "axtui-host: --titlebar takes native, transparent, inline or none\n");
+        std::fprintf(stderr, "tuitron-host: --titlebar takes native, transparent, inline or none\n");
         return std::nullopt;
       }
     }
@@ -244,13 +244,13 @@ std::optional<Options> parse(int argc, char** argv) {
       if (std::sscanf(value(), "%ux%u", &c, &r) == 2 && c >= 2 && r >= 1) o.cols = static_cast<uint16_t>(c), o.rows = static_cast<uint16_t>(r);
     } else if (a == "--background" || a == "--foreground") {
       if (!parse_hex(value(), a == "--background" ? o.background : o.foreground)) {
-        std::fprintf(stderr, "axtui-host: %s takes a colour like 1e1e24\n", a.c_str());
+        std::fprintf(stderr, "tuitron-host: %s takes a colour like 1e1e24\n", a.c_str());
         return std::nullopt;
       }
     } else if (a.rfind("-", 0) == 0 && a.size() > 1) {
       // macOS adds -psn_... when launched by Finder on old systems.
       if (a.rfind("-psn_", 0) == 0) continue;
-      std::fprintf(stderr, "axtui-host: unknown option %s\n", a.c_str());
+      std::fprintf(stderr, "tuitron-host: unknown option %s\n", a.c_str());
       return std::nullopt;
     } else break;
   }
@@ -276,9 +276,9 @@ SpawnOptions spawn_options(const Options& o) {
     // the user's shell would set up, so installed tools are found.
     std::string error;
     for (auto& kv : login_shell_env(error)) s.env.push_back(std::move(kv));
-    if (!error.empty()) std::fprintf(stderr, "axtui-host: %s\n", error.c_str());
+    if (!error.empty()) std::fprintf(stderr, "tuitron-host: %s\n", error.c_str());
   }
-  s.env.insert(s.env.end(), {{"TERM", "xterm-256color"}, {"COLORTERM", "truecolor"}, {"TERM_PROGRAM", "axtui-host"}, {"TERM_PROGRAM_VERSION", kVersion}});
+  s.env.insert(s.env.end(), {{"TERM", "xterm-256color"}, {"COLORTERM", "truecolor"}, {"TERM_PROGRAM", "tuitron-host"}, {"TERM_PROGRAM_VERSION", kVersion}});
   const bool has_locale = SDL_getenv("LANG") || SDL_getenv("LC_ALL") || SDL_getenv("LC_CTYPE") ||
                           std::any_of(s.env.begin(), s.env.end(), [](const auto& kv) { return kv.first == "LANG" || kv.first == "LC_ALL" || kv.first == "LC_CTYPE"; });
   if (!has_locale) s.env.push_back({"LANG", "en_US.UTF-8"});
@@ -348,7 +348,7 @@ class App {
     // The title bar. For inline and none, the band at the top is the program's first row with room around it.
     const float display = SDL_GetWindowDisplayScale(window_), density = SDL_GetWindowPixelDensity(window_);
     if (o_.menubar && !start_menubar(window_, o_.title, o_.menubar_icon)) {
-      std::fprintf(stderr, "axtui-host: window.mode = \"menubar\" only works on macOS and Windows so far; opening a window\n");
+      std::fprintf(stderr, "tuitron-host: window.mode = \"menubar\" only works on macOS and Windows so far; opening a window\n");
       o_.menubar = false;
     }
     if (o_.menubar) o_.titlebar = Titlebar::None;
@@ -367,7 +367,7 @@ class App {
     wake_event_ = SDL_RegisterEvents(1);
     command_event_ = SDL_RegisterEvents(1);
     dialog_event_ = SDL_RegisterEvents(1);
-    set_reply([this](axtui::wire::Value v) {
+    set_reply([this](tuitron::wire::Value v) {
       if (direct_ && direct_->connected()) direct_->send(v);
     });
     if (std::string error; !start_program(error)) return fail_with(error);
@@ -381,7 +381,7 @@ class App {
     updates_->start();
 
     if (const auto keys = parse_keys(o_.hotkey); keys && !register_hotkey(*keys))
-      std::fprintf(stderr, "axtui-host: the shortcut %s can't be used here\n", o_.hotkey.c_str());
+      std::fprintf(stderr, "tuitron-host: the shortcut %s can't be used here\n", o_.hotkey.c_str());
     if (o_.agent) start_agents();
 
     if (o_.menubar) show();
@@ -390,7 +390,7 @@ class App {
     loop();
 
     agents_.reset();
-    if (direct_->connected()) direct_->send(axtui::wire::Value::message("close"));
+    if (direct_->connected()) direct_->send(tuitron::wire::Value::message("close"));
     const int code = session_->exit_code();
     set_reply(nullptr);
     direct_.reset();
@@ -446,14 +446,14 @@ class App {
     if (!spawn_) spawn_ = spawn_options(o_);  // once: asking the login shell for its environment takes a while
     SpawnOptions spawn = *spawn_;
     // Programs that know about it can leave room for the window buttons in their first row.
-    spawn.env.push_back({"AXTUI_TITLEBAR", titlebar_name(o_.titlebar)});
+    spawn.env.push_back({"TUITRON_TITLEBAR", titlebar_name(o_.titlebar)});
     if (o_.titlebar == Titlebar::Inline && titlebar_.controls > 0) {
       const float covered = titlebar_.controls * SDL_GetWindowPixelDensity(window_) - static_cast<float>(layout_.left);
-      spawn.env.push_back({"AXTUI_TITLEBAR_COLS", std::to_string(static_cast<int>(std::ceil(covered / renderer_->cell_w())))});
+      spawn.env.push_back({"TUITRON_TITLEBAR_COLS", std::to_string(static_cast<int>(std::ceil(covered / renderer_->cell_w())))});
     }
     if (const std::string channel = direct_->channel(); !channel.empty()) {
       spawn.fd3 = direct_->child_fd();
-      spawn.env.push_back({"AXTUI_DIRECT", channel});
+      spawn.env.push_back({"TUITRON_DIRECT", channel});
     }
     if (!session_->start(spawn, error)) return false;
     direct_->started();
@@ -635,7 +635,7 @@ class App {
       case Command::Paste:
         if (char* text = SDL_GetClipboardText()) {
           if (direct_->active()) {
-            direct_->send(axtui::wire::Value::message("paste").set("text", text));
+            direct_->send(tuitron::wire::Value::message("paste").set("text", text));
             SDL_free(text);
             break;
           }
@@ -732,8 +732,8 @@ class App {
     else send(input_.key(session_->terminal(), k, text));
   }
 
-  static axtui::wire::Value mods_of(SDL_Keymod m) {
-    auto a = axtui::wire::Value::array();
+  static tuitron::wire::Value mods_of(SDL_Keymod m) {
+    auto a = tuitron::wire::Value::array();
     if (m & SDL_KMOD_SHIFT) a.items.emplace_back("shift");
     if (m & SDL_KMOD_CTRL) a.items.emplace_back("ctrl");
     if (m & SDL_KMOD_ALT) a.items.emplace_back("alt");
@@ -741,7 +741,7 @@ class App {
     return a;
   }
 
-  static axtui::wire::Value direct_key(const SDL_KeyboardEvent& k, const std::string& text) {
+  static tuitron::wire::Value direct_key(const SDL_KeyboardEvent& k, const std::string& text) {
     const char* name = "Char";
     switch (k.scancode) {
       case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: name = "Enter"; break;
@@ -763,13 +763,13 @@ class App {
           name = f[k.scancode - SDL_SCANCODE_F1];
         }
     }
-    auto m = axtui::wire::Value::message("key");
+    auto m = tuitron::wire::Value::message("key");
     m.set("action", !k.down ? "release" : k.repeat ? "repeat" : "press").set("key", name);
     if (std::string(name) == "Char") {
       const SDL_Keycode base = SDL_GetKeyFromScancode(k.scancode, SDL_KMOD_NONE, false);
-      if (base == 0 || base >= 0x110000 || base < 0x20) return axtui::wire::Value();  // a key with no character: nothing to say
+      if (base == 0 || base >= 0x110000 || base < 0x20) return tuitron::wire::Value();  // a key with no character: nothing to say
       std::string ch;
-      axtui::wire::detail::Parser::utf8(ch, static_cast<uint32_t>(base));
+      tuitron::wire::detail::Parser::utf8(ch, static_cast<uint32_t>(base));
       m.set("char", ch);
     }
     m.set("text", text).set("mods", mods_of(k.mod));
@@ -782,7 +782,7 @@ class App {
 
   // Input while the program draws its own pixels. Returns true if it was handled.
   bool handle_direct(const SDL_Event& e) {
-    using axtui::wire::Value;
+    using tuitron::wire::Value;
     switch (e.type) {
       case SDL_EVENT_KEY_DOWN:
         flush_pending();
@@ -925,10 +925,10 @@ class App {
     }
   }
 
-  void set_program_menus(const axtui::wire::Value& m) {
+  void set_program_menus(const tuitron::wire::Value& m) {
     menus_ = m;
     menu_keys_.clear();
-    each_command([&](const std::string&, const axtui::wire::Value& item) {
+    each_command([&](const std::string&, const tuitron::wire::Value& item) {
       if (const auto k = parse_keys(item.str("key")); k && k->modified()) menu_keys_.push_back(local_keys(*k));
     });
     set_menus(m);
@@ -938,17 +938,17 @@ class App {
   void run_command_for(const KeyCombo& keys) {
     std::optional<std::string> id;
     bool on = false;
-    each_command([&](const std::string&, const axtui::wire::Value& item) {
+    each_command([&](const std::string&, const tuitron::wire::Value& item) {
       const auto k = parse_keys(item.str("key"));
       if (!id && k && local_keys(*k) == keys) id = item.str("id"), on = item.flag("enabled", true);
     });
-    if (id && on) direct_->send(axtui::wire::Value::message("menu").set("id", *id));
+    if (id && on) direct_->send(tuitron::wire::Value::message("menu").set("id", *id));
   }
 
   // Every item in the program's menus, with its menu's title.
   template <typename F>
   void each_command(F&& f) const {
-    using axtui::wire::Value;
+    using tuitron::wire::Value;
     const Value* menus = menus_.get("menus");
     if (!menus) return;
     for (const Value& menu : menus->items)
@@ -965,8 +965,8 @@ class App {
     Uint32 event = 0;
   };
 
-  void open_dialog(const axtui::wire::Value& m) {
-    using axtui::wire::Value;
+  void open_dialog(const tuitron::wire::Value& m) {
+    using tuitron::wire::Value;
     auto d = std::make_unique<Dialog>();
     d->id = m.str("id");
     d->event = dialog_event_;
@@ -1012,7 +1012,7 @@ class App {
   }
 
   void dialog_done(std::unique_ptr<Dialog> d) {
-    using axtui::wire::Value;
+    using tuitron::wire::Value;
     --dialogs_;
     auto paths = Value::array();
     for (const auto& p : d->paths) paths.items.emplace_back(p);
@@ -1026,10 +1026,10 @@ class App {
   void start_agents() {
     Agents::App app;
     app.approve = [this](const std::string& name) { return approve_agent(name); };
-    app.call = [this](const std::string& tool, const axtui::wire::Value& args) { return agent_call(tool, args); };
+    app.call = [this](const std::string& tool, const tuitron::wire::Value& args) { return agent_call(tool, args); };
     agents_ = std::make_unique<Agents>(std::move(app), waker());
     if (std::string error; !agents_->listen(agent_socket(o_.id), error)) {
-      std::fprintf(stderr, "axtui-host: %s\n", error.c_str());
+      std::fprintf(stderr, "tuitron-host: %s\n", error.c_str());
       agents_.reset();
     }
   }
@@ -1046,8 +1046,8 @@ class App {
     return yes;
   }
 
-  axtui::wire::Value agent_call(const std::string& tool, const axtui::wire::Value& args) {
-    using axtui::wire::Value;
+  tuitron::wire::Value agent_call(const std::string& tool, const tuitron::wire::Value& args) {
+    using tuitron::wire::Value;
     auto error = [](const char* text) { return Value::object().set("error", text); };
     GhosttyTerminal term = session_->terminal();
     if (tool == "list_commands") {
@@ -1195,7 +1195,7 @@ class App {
   }
 
   // Copies the parts of the surface the program changed into the window's texture.
-  void present_surface(const axtui::wire::Value& present) {
+  void present_surface(const tuitron::wire::Value& present) {
     const auto rects = direct_->rects(present);
     const Direct::Surface& s = direct_->surface();
     if (rects.empty() || !s.pixels) return;
@@ -1474,7 +1474,7 @@ class App {
         composing_.clear();
         session_->show_exit(o_.title);
         scroll_to_bottom();
-        std::fprintf(stderr, "axtui-host: %s stopped with exit code %d\n", o_.argv[0].c_str(), code);
+        std::fprintf(stderr, "tuitron-host: %s stopped with exit code %d\n", o_.argv[0].c_str(), code);
         dirty_ = true;
       }
       if (next_frame_at_ && SDL_GetTicks() >= next_frame_at_) dirty_ = true, next_frame_at_ = 0;
@@ -1532,7 +1532,7 @@ class App {
   Uint32 dialog_event_ = 0;
   int dialogs_ = 0;  // open now, agents' question included
   bool native_shown_ = false, settings_ = false;
-  axtui::wire::Value menus_;
+  tuitron::wire::Value menus_;
   std::vector<KeyCombo> menu_keys_;
   std::unique_ptr<Agents> agents_;
   bool agent_shown_ = false;
@@ -1553,12 +1553,12 @@ int main(int argc, char** argv) {
     freopen_s(&f, "CONOUT$", "w", stderr);
   }
 #endif
-  if (const char* path = std::getenv("AXTUI_HOST_LOG")) g_log = std::fopen(path, "a");
+  if (const char* path = std::getenv("TUITRON_HOST_LOG")) g_log = std::fopen(path, "a");
   auto options = parse(argc, argv);
   if (!options) return 2;
   if (options->mcp) {
     if (!options->agent) {
-      std::fprintf(stderr, "axtui-host: %s doesn't let agents in: its axtui.toml needs [agent] enabled = true\n", options->title.c_str());
+      std::fprintf(stderr, "tuitron-host: %s doesn't let agents in: its tuitron.toml needs [agent] enabled = true\n", options->title.c_str());
       return 1;
     }
 #if defined(_WIN32)
@@ -1571,7 +1571,7 @@ int main(int argc, char** argv) {
   update::after_relaunch();
   // The taskbar and Start menu tell apps apart by this, and the uninstaller looks for the mutex to see if one is open.
   SetCurrentProcessExplicitAppUserModelID(widen(options->id).c_str());
-  CreateMutexW(nullptr, FALSE, widen("axtui-app-" + options->id).c_str());
+  CreateMutexW(nullptr, FALSE, widen("tuitron-app-" + options->id).c_str());
 #endif
   return App(std::move(*options)).run();
 }

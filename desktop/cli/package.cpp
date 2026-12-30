@@ -18,7 +18,7 @@
 #include <unistd.h>
 #endif
 
-namespace axhost::pkg {
+namespace tuihost::pkg {
 
 std::string quote(const std::string& s) {
 #if defined(_WIN32)
@@ -403,7 +403,7 @@ NotaryAuth::~NotaryAuth() {
 
 namespace {
 
-// A key written from AXTUI_NOTARY_KEY's text must not outlive the run, even one stopped with
+// A key written from TUITRON_NOTARY_KEY's text must not outlive the run, even one stopped with
 // Ctrl-C during the wait for Apple. The path is kept in a plain buffer for the signal handler.
 char g_temp_key[1024];
 
@@ -460,19 +460,19 @@ std::string json_part(const std::string& out) {
 
 std::optional<NotaryAuth> notary_auth(const std::string& profile, std::string& error) {
   NotaryAuth auth;
-  const std::string key = env("AXTUI_NOTARY_KEY"), key_id = env("AXTUI_NOTARY_KEY_ID"), issuer = env("AXTUI_NOTARY_ISSUER");
-  const std::string apple_id = env("AXTUI_NOTARY_APPLE_ID"), team = env("AXTUI_NOTARY_TEAM_ID"), password = env("AXTUI_NOTARY_PASSWORD");
+  const std::string key = env("TUITRON_NOTARY_KEY"), key_id = env("TUITRON_NOTARY_KEY_ID"), issuer = env("TUITRON_NOTARY_ISSUER");
+  const std::string apple_id = env("TUITRON_NOTARY_APPLE_ID"), team = env("TUITRON_NOTARY_TEAM_ID"), password = env("TUITRON_NOTARY_PASSWORD");
 
   if (!key.empty() || !key_id.empty()) {
     if (key.empty() || key_id.empty()) {
-      error = "AXTUI_NOTARY_KEY and AXTUI_NOTARY_KEY_ID go together (plus AXTUI_NOTARY_ISSUER for a team key)";
+      error = "TUITRON_NOTARY_KEY and TUITRON_NOTARY_KEY_ID go together (plus TUITRON_NOTARY_ISSUER for a team key)";
       return std::nullopt;
     }
     fs::path key_file = key;
     if (key.find("-----BEGIN") != std::string::npos) {
       // CI secrets usually hold the key's text; notarytool wants a file.
       std::error_code ec;
-      key_file = fs::temp_directory_path(ec) / ("axtui-notary-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + ".p8");
+      key_file = fs::temp_directory_path(ec) / ("tuitron-notary-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + ".p8");
       {
         std::ofstream f(key_file, std::ios::binary | std::ios::trunc);
         if (!f) {
@@ -485,20 +485,20 @@ std::optional<NotaryAuth> notary_auth(const std::string& profile, std::string& e
       auth.temp_key = key_file;
       guard_temp_key(key_file);
     } else if (std::error_code ec; !fs::is_regular_file(key_file, ec)) {
-      error = "AXTUI_NOTARY_KEY: no file at " + key + " (it can also hold the key's text)";
+      error = "TUITRON_NOTARY_KEY: no file at " + key + " (it can also hold the key's text)";
       return std::nullopt;
     }
-    auth.args = "--key " + quote(key_file.string()) + " --key-id \"$AXTUI_NOTARY_KEY_ID\"";
-    if (!issuer.empty()) auth.args += " --issuer \"$AXTUI_NOTARY_ISSUER\"";
+    auth.args = "--key " + quote(key_file.string()) + " --key-id \"$TUITRON_NOTARY_KEY_ID\"";
+    if (!issuer.empty()) auth.args += " --issuer \"$TUITRON_NOTARY_ISSUER\"";
     auth.description = "the App Store Connect API key " + key_id;
     return auth;
   }
   if (!apple_id.empty() || !password.empty()) {
     if (apple_id.empty() || team.empty() || password.empty()) {
-      error = "AXTUI_NOTARY_APPLE_ID, AXTUI_NOTARY_TEAM_ID and AXTUI_NOTARY_PASSWORD go together";
+      error = "TUITRON_NOTARY_APPLE_ID, TUITRON_NOTARY_TEAM_ID and TUITRON_NOTARY_PASSWORD go together";
       return std::nullopt;
     }
-    auth.args = "--apple-id \"$AXTUI_NOTARY_APPLE_ID\" --team-id \"$AXTUI_NOTARY_TEAM_ID\" --password \"$AXTUI_NOTARY_PASSWORD\"";
+    auth.args = "--apple-id \"$TUITRON_NOTARY_APPLE_ID\" --team-id \"$TUITRON_NOTARY_TEAM_ID\" --password \"$TUITRON_NOTARY_PASSWORD\"";
     auth.description = "the Apple ID " + apple_id;
     return auth;
   }
@@ -510,8 +510,8 @@ std::optional<NotaryAuth> notary_auth(const std::string& profile, std::string& e
   error =
       "no notarization credentials. Either:\n"
       "  on your Mac:  xcrun notarytool store-credentials my-profile, then macos.notarize = \"my-profile\" or --profile my-profile\n"
-      "  in CI:        AXTUI_NOTARY_KEY (.p8 path or text), AXTUI_NOTARY_KEY_ID, AXTUI_NOTARY_ISSUER\n"
-      "                or AXTUI_NOTARY_APPLE_ID, AXTUI_NOTARY_TEAM_ID, AXTUI_NOTARY_PASSWORD";
+      "  in CI:        TUITRON_NOTARY_KEY (.p8 path or text), TUITRON_NOTARY_KEY_ID, TUITRON_NOTARY_ISSUER\n"
+      "                or TUITRON_NOTARY_APPLE_ID, TUITRON_NOTARY_TEAM_ID, TUITRON_NOTARY_PASSWORD";
   return std::nullopt;
 }
 
@@ -537,7 +537,7 @@ bool check_notarizable(const fs::path& file, std::string& error) {
     return false;
   }
   if (ext == ".app" && out.find("(runtime)") == std::string::npos) {
-    error = file.filename().string() + " doesn't use the hardened runtime; rebuild it with axtui build and macos.sign set";
+    error = file.filename().string() + " doesn't use the hardened runtime; rebuild it with tuitron build and macos.sign set";
     return false;
   }
   return true;
@@ -636,4 +636,4 @@ bool make_appimage(const fs::path& app_dir, const AppConfig& c, const fs::path& 
   return ok;
 }
 
-}  // namespace axhost::pkg
+}  // namespace tuihost::pkg

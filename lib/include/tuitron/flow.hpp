@@ -13,10 +13,10 @@
 #include <string>
 #include <vector>
 
-#include "axtui/canvas.hpp"
-#include "axtui/face.hpp"
+#include "tuitron/canvas.hpp"
+#include "tuitron/face.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 // A piece of text in one style. Words can run on from one piece into the next.
 struct Run {
@@ -76,4 +76,4 @@ float balanced_width(const Prepared& p, float max_width);
 // How uneven the spacing is: the average of |ratio| over lines that aren't last. Lower is better.
 float looseness(const std::vector<LaidLine>& lines);
 
-}  // namespace axtui
+}  // namespace tuitron

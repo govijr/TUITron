@@ -1,12 +1,12 @@
-#include "axtui/widgets.hpp"
+#include "tuitron/widgets.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-#include "axtui/editor.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/editor.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 bool plain_key(const Event& e, Key k) { return e.type == Event::Type::Key && e.key == k && !e.ctrl && !e.alt; }
@@ -584,4 +584,4 @@ void draw_dot_wave(Canvas& canvas, Rect r, int rows, float time, Color bg, Color
     }
 }
 
-}  // namespace axtui
+}  // namespace tuitron

@@ -1,10 +1,10 @@
-#include "axtui/input.hpp"
+#include "tuitron/input.hpp"
 
 #include <cstdlib>
 
-#include "axtui/text.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 constexpr size_t kMaxSequence = 8192;
@@ -266,4 +266,4 @@ void InputParser::flush(std::vector<Event>& out) {
   if (rest.size() == 2) feed(rest.substr(1), out);
 }
 
-}  // namespace axtui
+}  // namespace tuitron

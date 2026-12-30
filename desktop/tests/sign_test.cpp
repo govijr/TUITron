@@ -4,7 +4,7 @@
 
 #include "sign.hpp"
 
-using namespace axhost::sign;
+using namespace tuihost::sign;
 
 static int failures = 0;
 #define CHECK(x) ((x) ? void() : (void)(++failures, std::printf("%s:%d: failed: %s\n", __FILE__, __LINE__, #x)))

@@ -19,9 +19,9 @@
 #pragma comment(linker, "\"/manifestdependency:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 #endif
 
-using axtui::wire::Value;
+using tuitron::wire::Value;
 
-namespace axhost {
+namespace tuihost {
 namespace {
 
 constexpr UINT kTrayMessage = WM_APP + 1, kTrayId = 1;
@@ -218,7 +218,7 @@ void make_helper() {
   WNDCLASSW c{};
   c.lpfnWndProc = helper_proc;
   c.hInstance = GetModuleHandleW(nullptr);
-  c.lpszClassName = L"AxtuiHelper";
+  c.lpszClassName = L"TuitronHelper";
   RegisterClassW(&c);
   // Not a message-only window: those don't hear that Explorer has started again.
   g_helper = CreateWindowExW(WS_EX_TOOLWINDOW, c.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, c.hInstance, nullptr);
@@ -351,7 +351,7 @@ void changed(int id) {
       }
       // Kept, so a window opened again shows it.
       const Value* before = f.get("value");
-      if (before && axtui::wire::dump(*before) == axtui::wire::dump(v)) return;
+      if (before && tuitron::wire::dump(*before) == tuitron::wire::dump(v)) return;
       f.fields.erase(std::remove_if(f.fields.begin(), f.fields.end(), [](const auto& kv) { return kv.first == "value"; }), f.fields.end());
       f.set("value", v);
       reply(Value::message("setting").set("key", it->second).set("value", v));
@@ -511,13 +511,13 @@ void open_settings() {
     c.hInstance = GetModuleHandleW(nullptr);
     c.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512))  /* IDC_ARROW */;
     c.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
-    c.lpszClassName = L"AxtuiSettings";
+    c.lpszClassName = L"TuitronSettings";
     SDL_SetWindowsMessageHook(dialog_keys, nullptr);
     return RegisterClassW(&c) != 0;
   }();
   (void)registered;
   const HINSTANCE self = GetModuleHandleW(nullptr);
-  HWND w = CreateWindowExW(WS_EX_DLGMODALFRAME | (g_menubar ? WS_EX_TOPMOST : 0), L"AxtuiSettings", widen(g_settings_spec.str("title", "Settings")).c_str(),
+  HWND w = CreateWindowExW(WS_EX_DLGMODALFRAME | (g_menubar ? WS_EX_TOPMOST : 0), L"TuitronSettings", widen(g_settings_spec.str("title", "Settings")).c_str(),
                            WS_POPUP | WS_CAPTION | WS_SYSMENU, 0, 0, 10, 10, g_window, nullptr, self, nullptr);
   if (!w) return;
   g_settings = w;
@@ -696,4 +696,4 @@ void hide_app(SDL_Window* window) {
 
 bool other_window_open(SDL_Window*) { return g_settings != nullptr; }
 
-}  // namespace axhost
+}  // namespace tuihost

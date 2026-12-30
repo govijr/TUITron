@@ -3,10 +3,10 @@
 #include <cstdio>
 #include <cstring>
 
-#include "axtui/axtui.hpp"
-#include "axtui/test.hpp"
+#include "tuitron/tuitron.hpp"
+#include "tuitron/test.hpp"
 
-using namespace axtui;
+using namespace tuitron;
 
 namespace {
 struct State {

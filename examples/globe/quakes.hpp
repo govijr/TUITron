@@ -46,7 +46,7 @@ class Feed {
     bool loading = false;
     unsigned version = 0;       // changes whenever any of this does
   };
-  // Copies the state if its version isn't `out`'s. It calls axtui::wake() when there's something new.
+  // Copies the state if its version isn't `out`'s. It calls tuitron::wake() when there's something new.
   bool poll(State& out);
 
  private:

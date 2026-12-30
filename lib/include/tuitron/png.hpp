@@ -1,6 +1,6 @@
 #pragma once
 #include <string>
-#include "axtui/canvas.hpp"
-namespace axtui {
+#include "tuitron/canvas.hpp"
+namespace tuitron {
 bool write_png(const Canvas& c, const std::string& path);
 }

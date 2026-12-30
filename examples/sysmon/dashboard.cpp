@@ -6,12 +6,12 @@
 #include <string>
 #include <utility>
 
-#include "axtui/axtui.hpp"
+#include "tuitron/tuitron.hpp"
 #include "chip.hpp"
 #include "format.hpp"
 #include "palette.hpp"
 
-using namespace axtui;
+using namespace tuitron;
 
 namespace sysmon {
 namespace {

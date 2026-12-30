@@ -5,10 +5,10 @@
 #include <map>
 #include <unordered_map>
 
-#include "axtui/font.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/font.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 template <class T>
@@ -172,4 +172,4 @@ float Font::draw(Canvas& c, std::string_view s, float x, float y, Color color, b
   return x - start;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace axhost {
+namespace tuihost {
 
 struct PtySize {
   uint16_t cols = 80, rows = 24;
@@ -51,4 +51,4 @@ class Pty {
   virtual int wait() = 0;
 };
 
-}  // namespace axhost
+}  // namespace tuihost

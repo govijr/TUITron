@@ -1,4 +1,4 @@
-// The platform-specific parts of `axtui build` and `axtui package`: bundling shared libraries,
+// The platform-specific parts of `tuitron build` and `tuitron package`: bundling shared libraries,
 // signing, disk images and notarization. They drive the platform's own tools (otool,
 // install_name_tool, codesign, hdiutil, notarytool on macOS; ldd, patchelf, appimagetool on Linux).
 #pragma once
@@ -10,7 +10,7 @@
 
 #include "config.hpp"
 
-namespace axhost::pkg {
+namespace tuihost::pkg {
 
 namespace fs = std::filesystem;
 
@@ -27,8 +27,8 @@ bool is_native_binary(const fs::path& file);
 // points binary and the copies at them by relative paths, so the app runs on machines without
 // them installed. Paths to libraries outside the app (rpaths) are removed.
 // original: where binary was copied from, if it was, for finding libraries it names by relative paths
-// (an axtui-host from a release, whose libraries sit in ../lib beside it).
-// macOS and Linux; on Windows the DLLs beside axtui-host are copied by the caller instead.
+// (a tuitron-host from a release, whose libraries sit in ../lib beside it).
+// macOS and Linux; on Windows the DLLs beside tuitron-host are copied by the caller instead.
 bool bundle_libraries(const fs::path& binary, const fs::path& lib_dir, std::string& error, const fs::path& original = {});
 
 // ---- macOS ----
@@ -51,12 +51,12 @@ bool make_dmg(const fs::path& app, const fs::path& dmg, const std::string& volum
 
 // ---- Notarization ----
 //
-// Credentials, first found wins, so a CI job can override a profile named in axtui.toml:
-//   AXTUI_NOTARY_KEY (a .p8 path, or the key's text), AXTUI_NOTARY_KEY_ID, AXTUI_NOTARY_ISSUER (team keys)
-//   AXTUI_NOTARY_APPLE_ID, AXTUI_NOTARY_TEAM_ID, AXTUI_NOTARY_PASSWORD (an app-specific password)
+// Credentials, first found wins, so a CI job can override a profile named in tuitron.toml:
+//   TUITRON_NOTARY_KEY (a .p8 path, or the key's text), TUITRON_NOTARY_KEY_ID, TUITRON_NOTARY_ISSUER (team keys)
+//   TUITRON_NOTARY_APPLE_ID, TUITRON_NOTARY_TEAM_ID, TUITRON_NOTARY_PASSWORD (an app-specific password)
 //   a keychain profile saved with `xcrun notarytool store-credentials`
 // Secrets stay in the environment: commands refer to them as $VARIABLES, so they never appear in
-// what axtui builds or prints.
+// what tuitron builds or prints.
 class NotaryAuth {
  public:
   NotaryAuth() = default;
@@ -66,7 +66,7 @@ class NotaryAuth {
 
   std::string args;         // notarytool arguments
   std::string description;  // "the keychain profile x", for messages
-  fs::path temp_key;        // a key written from AXTUI_NOTARY_KEY's text, removed afterwards
+  fs::path temp_key;        // a key written from TUITRON_NOTARY_KEY's text, removed afterwards
 };
 
 // profile may be empty. Explains every way to provide credentials when none is found.
@@ -96,7 +96,7 @@ bool staple(const fs::path& file, std::string& error);
 // Puts the app's icon (from c.icon, if it has one) and its name and version into the .exe, and writes the icon to ico.
 bool set_exe_details(const fs::path& exe, const AppConfig& c, const fs::path& ico, std::string& error);
 
-// Inno Setup's compiler, or empty if it isn't installed. AXTUI_ISCC says where it is.
+// Inno Setup's compiler, or empty if it isn't installed. TUITRON_ISCC says where it is.
 std::string find_inno_setup();
 // Makes a Setup.exe that installs a built app for one user: no administrator, a Start menu entry and an uninstaller.
 bool make_installer(const fs::path& app_dir, const fs::path& launcher, const AppConfig& c, const fs::path& ico, const fs::path& out, std::string& error);
@@ -106,4 +106,4 @@ bool make_installer(const fs::path& app_dir, const fs::path& launcher, const App
 // Makes an AppImage from a built app folder with appimagetool.
 bool make_appimage(const fs::path& app_dir, const AppConfig& config, const fs::path& out, std::string& error);
 
-}  // namespace axhost::pkg
+}  // namespace tuihost::pkg

@@ -1,8 +1,8 @@
-#include "axtui/image.hpp"
+#include "tuitron/image.hpp"
 
 #include <cmath>
 
-namespace axtui {
+namespace tuitron {
 
 const Bitmap& Picture::at(int w, int h) {
   if ((w == full_.w && h == full_.h) || full_.empty()) return full_;
@@ -27,4 +27,4 @@ Node image(std::shared_ptr<Picture> picture, float width, float height, bool cov
   });
 }
 
-}  // namespace axtui
+}  // namespace tuitron

@@ -5,9 +5,9 @@
 #include <optional>
 #include <unordered_map>
 
-#include "axtui/face.hpp"
+#include "tuitron/face.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 template <class T>
@@ -172,4 +172,4 @@ std::string Face::name() const {
   return to_string(n.v);
 }
 
-}  // namespace axtui
+}  // namespace tuitron

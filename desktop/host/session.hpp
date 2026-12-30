@@ -15,7 +15,7 @@
 
 #include "pty.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 struct Grid {
   uint16_t cols = 80, rows = 24;
@@ -103,4 +103,4 @@ class Session {
   std::optional<int> exit_code_;  // Windows crash codes are negative, so no value of it can mean "not yet"
 };
 
-}  // namespace axhost
+}  // namespace tuihost

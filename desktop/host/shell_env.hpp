@@ -6,10 +6,10 @@
 #include <utility>
 #include <vector>
 
-namespace axhost {
+namespace tuihost {
 
 // Runs $SHELL as an interactive login shell and returns the variables it sets, minus ones that
 // describe the shell or terminal itself. Empty on Windows, or if the shell fails (error says why).
 std::vector<std::pair<std::string, std::string>> login_shell_env(std::string& error);
 
-}  // namespace axhost
+}  // namespace tuihost

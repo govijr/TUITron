@@ -4,10 +4,10 @@
 #include <string>
 #include <vector>
 
-#include "axtui/canvas.hpp"
-#include "axtui/terminal.hpp"
+#include "tuitron/canvas.hpp"
+#include "tuitron/terminal.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 class Presenter {
  public:
@@ -45,4 +45,4 @@ class Presenter {
   Stats stats_;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

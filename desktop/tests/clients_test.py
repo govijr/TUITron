@@ -16,8 +16,8 @@ failures = 0
 PYTHON = """
 import sys, queue
 sys.path.insert(0, sys.argv[1])
-import axtui_native
-app = axtui_native.connect()
+import tuitron_native
+app = tuitron_native.connect()
 q = queue.Queue()
 app.on("menu", q.put)
 print(app.available, app.badge("3"), app.send("progress", value=1), flush=True)
@@ -26,7 +26,7 @@ if app.available:
 """
 NODE = """
 import { pathToFileURL } from 'node:url'
-const { connect } = await import(pathToFileURL(process.argv[2] + '/axtui-native.mjs'))
+const { connect } = await import(pathToFileURL(process.argv[2] + '/tuitron-native.mjs'))
 const app = await connect()
 const alive = setTimeout(() => {}, 10000) // as reading the keyboard would
 const menu = new Promise((done) => app.once('menu', (m) => { clearTimeout(alive); done(m) }))
@@ -48,7 +48,7 @@ class Window:
         if os.name == "nt":
             import _winapi
             self.api = _winapi
-            self.where = rf"\\.\pipe\axtui-test-{os.getpid()}-{id(self)}"
+            self.where = rf"\\.\pipe\tuitron-test-{os.getpid()}-{id(self)}"
             make = lambda name, access: _winapi.CreateNamedPipe(self.where + name, access, _winapi.PIPE_WAIT, 1, 65536, 65536, 0, 0)
             self.incoming, self.outgoing = make("-in", _winapi.PIPE_ACCESS_DUPLEX), make("-out", _winapi.PIPE_ACCESS_DUPLEX)
             self.popen, self.buffer = {}, b""
@@ -100,13 +100,13 @@ def check(ok, what):
 
 def run(name, command, code):
     script = [*command, code]
-    env = {k: v for k, v in os.environ.items() if k != "AXTUI_DIRECT"}
+    env = {k: v for k, v in os.environ.items() if k != "TUITRON_DIRECT"}
     # In a plain terminal: nothing happens, and nothing hangs.
     r = subprocess.run(script, env=env, capture_output=True, text=True, timeout=20)
     check(r.stdout.split() == ["False", "None", "False"], f"{name} alone: {r.stdout} {r.stderr}")
 
     window = Window()
-    p = subprocess.Popen(script, env={**env, "AXTUI_DIRECT": window.where}, stdout=subprocess.PIPE, text=True, **window.popen)
+    p = subprocess.Popen(script, env={**env, "TUITRON_DIRECT": window.where}, stdout=subprocess.PIPE, text=True, **window.popen)
     window.started()
     lines, say = window, window.say
     try:

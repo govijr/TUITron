@@ -10,9 +10,9 @@ import time
 import tty
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "clients" / "python"))
-import axtui_native
+import tuitron_native
 
-app = axtui_native.connect()
+app = tuitron_native.connect()
 events = queue.Queue()  # handlers run on another thread: the main loop does the work
 for name in ("menu", "notify", "setting"):
     app.on(name, events.put)

@@ -1,4 +1,4 @@
-#include "axtui/terminal.hpp"
+#include "tuitron/terminal.hpp"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -14,11 +14,11 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "axtui/direct.hpp"
-#include "axtui/log.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/direct.hpp"
+#include "tuitron/log.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 termios g_saved;
@@ -146,7 +146,7 @@ std::string Terminal::open(bool held_keys, bool theme_colors) {
   refresh_size();
 
   // Ask for a one-pixel image to be checked, sent directly and then in shared memory.
-  const std::string name = "/axtui-q" + std::to_string(getpid());
+  const std::string name = "/tuitron-q" + std::to_string(getpid());
   bool have_shm = false;
   shm_unlink(name.c_str());
   if (int fd = shm_open(name.c_str(), O_CREAT | O_EXCL | O_RDWR, 0600); fd >= 0) {
@@ -170,7 +170,7 @@ std::string Terminal::open(bool held_keys, bool theme_colors) {
   shm_unlink(name.c_str());
   // Some terminals say they can read shared memory, then show nothing and report no error
   // (Rex 1.0.2), so it's only used when asked for.
-  if (const char* v = std::getenv("AXTUI_SHM"); !v || std::string(v) != "1") shm_ = false;
+  if (const char* v = std::getenv("TUITRON_SHM"); !v || std::string(v) != "1") shm_ = false;
   log("checks %s: graphics %s, shared memory %s, cell %dx%d px, %dx%d cells, pixel mouse %s, keyboard protocol %s", done_ ? "answered" : "timed out",
       graphics_ ? "yes" : "no", shm_ ? "yes" : "no", size_.cell_w, size_.cell_h, size_.cols, size_.rows, pixel_mouse_ ? "yes" : "no",
       keyboard_ ? "yes" : "no");
@@ -319,4 +319,4 @@ void Terminal::copy(const std::string& text) {
   write("\x1b]52;c;" + base64(text) + "\x1b\\");
 }
 
-}  // namespace axtui
+}  // namespace tuitron

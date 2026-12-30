@@ -1,9 +1,9 @@
-#include "axtui/test.hpp"
+#include "tuitron/test.hpp"
 
-#include "axtui/png.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/png.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 const Node* find_text(const Node& n, const std::string& s) {
@@ -77,4 +77,4 @@ std::string Tester::text() {
 bool Tester::shows(const std::string& s) { return text().find(s) != std::string::npos; }
 bool Tester::save(const std::string& png) { return write_png(canvas_, png); }
 
-}  // namespace axtui
+}  // namespace tuitron

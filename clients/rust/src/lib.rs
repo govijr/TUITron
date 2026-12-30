@@ -1,8 +1,8 @@
-//! Native desktop features for terminal programs running in AXTUI Desktop (docs/native-api.md).
+//! Native desktop features for terminal programs running in TUItron Desktop (docs/native-api.md).
 //!
 //! ```no_run
 //! use serde_json::json;
-//! let app = axtui_native::connect();
+//! let app = tuitron_native::connect();
 //! app.send("menu", json!({"menus": [{"title": "File", "items": [{"id": "open", "title": "Open…", "key": "cmd+o"}]}]}));
 //! while let Ok(m) = app.events.recv() { println!("{}", m["t"]); } // "menu", "notify", "setting" or "close"
 //! ```
@@ -37,8 +37,8 @@ pub struct App {
 /// Connects to the window, or gives an `App` whose calls do nothing. Call it once, before starting other threads: it
 /// changes the environment.
 pub fn connect() -> App {
-    let ends = std::env::var("AXTUI_DIRECT").ok().and_then(|place| open(&place));
-    std::env::remove_var("AXTUI_DIRECT"); // so programs this one starts don't use it too
+    let ends = std::env::var("TUITRON_DIRECT").ok().and_then(|place| open(&place));
+    std::env::remove_var("TUITRON_DIRECT"); // so programs this one starts don't use it too
     start(ends)
 }
 

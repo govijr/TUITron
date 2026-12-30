@@ -1,10 +1,10 @@
-#include "axtui/editor.hpp"
+#include "tuitron/editor.hpp"
 
 #include <algorithm>
 
-#include "axtui/text.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 void Editor::set(std::string s, size_t from_end) {
   text_ = std::move(s);
@@ -187,4 +187,4 @@ std::vector<std::string> Editor::lines(int cols, Place* cursor) const {
   return out;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

@@ -7,10 +7,10 @@
 #include <string>
 #include <vector>
 
-#include "axtui/canvas.hpp"
-#include "axtui/input.hpp"
+#include "tuitron/canvas.hpp"
+#include "tuitron/input.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 class DirectLink;
 
@@ -42,7 +42,7 @@ class Terminal {
 
   const TermSize& size() const { return size_; }
   bool refresh_size();            // false if the window can't show anything
-  // Only with AXTUI_SHM=1, and if the terminal says it can.
+  // Only with TUITRON_SHM=1, and if the terminal says it can.
   bool shared_memory() const { return shm_; }
   // Over SSH, every frame crosses the network.
   static bool remote();
@@ -62,7 +62,7 @@ class Terminal {
   void flush_escape(std::vector<Event>& out) { parser_.flush(out); }
   void copy(const std::string& text);  // to the clipboard, with OSC 52
 
-  // Inside AXTUI Desktop, frames go straight into the window's memory (drawing mode) and
+  // Inside TUItron Desktop, frames go straight into the window's memory (drawing mode) and
   // nothing goes through the terminal. Null in a terminal. open() picks this by itself.
   DirectLink* direct() const { return direct_.get(); }
   int input_fd() const;  // what to wait on for read()
@@ -82,4 +82,4 @@ class Terminal {
   bool open_ = false, raw_ = false, graphics_ = false, shm_ = false, pixel_mouse_ = false, done_ = false, image_failed_ = false, want_held_ = false, keyboard_ = false;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

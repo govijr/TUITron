@@ -8,7 +8,7 @@
 
 #include <string>
 
-namespace axhost {
+namespace tuihost {
 
 inline std::wstring widen(const std::string& s) {
   if (s.empty()) return {};
@@ -29,4 +29,4 @@ inline std::string narrow(const std::wstring& w) {
 // A process's user, as text (S-1-5-…). Empty if it can't be read, as another user's can't.
 std::string user_of(HANDLE process);
 
-}  // namespace axhost
+}  // namespace tuihost

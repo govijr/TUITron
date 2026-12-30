@@ -4,9 +4,9 @@
 #include <algorithm>
 #include <cmath>
 
-#include "axtui/image.hpp"
+#include "tuitron/image.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 Bitmap load_image(const std::string& path, int max_side) {
   Bitmap out;
@@ -49,4 +49,4 @@ Bitmap load_image(const std::string& path, int max_side) {
   return out;
 }
 
-}  // namespace axtui
+}  // namespace tuitron

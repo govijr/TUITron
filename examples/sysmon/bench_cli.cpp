@@ -1,8 +1,8 @@
 #include "bench.hpp"
 #include "format.hpp"
 #include "palette.hpp"
-#include "axtui/axtui.hpp"
-#include "axtui/test.hpp"
+#include "tuitron/tuitron.hpp"
+#include "tuitron/test.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cctype>
@@ -103,7 +103,7 @@ int compare(const char* a, const char* b) {
   return 0;
 }
 bool image_report(const std::string& path, const BenchReport& r) {
-  using namespace axtui;
+  using namespace tuitron;
   RunOptions opts; opts.background = rgb(0x10151b);
   Tester t([&](Ui& ui) {
     const Palette p(ui.theme);

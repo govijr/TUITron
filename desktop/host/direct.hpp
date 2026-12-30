@@ -12,10 +12,10 @@
 #include <thread>
 #include <vector>
 
-#include "axtui/wire.hpp"
+#include "tuitron/wire.hpp"
 #include "endpoint.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 class Direct {
  public:
@@ -41,7 +41,7 @@ class Direct {
   Direct(const Direct&) = delete;
   Direct& operator=(const Direct&) = delete;
 
-  // Before starting the program: what to put in AXTUI_DIRECT, or empty if there's no channel, and the descriptor it
+  // Before starting the program: what to put in TUITRON_DIRECT, or empty if there's no channel, and the descriptor it
   // should get as fd 3 (-1 on Windows).
   std::string channel() const;
   int child_fd() const { return child_; }
@@ -57,7 +57,7 @@ class Direct {
 
   // Main thread. Handles what arrived; returns the messages the window acts on (present, title,
   // caret, copy, notify). Sets `changed` if drawing mode started or ended.
-  std::vector<axtui::wire::Value> pump(bool& changed);
+  std::vector<tuitron::wire::Value> pump(bool& changed);
 
   // Makes a new surface for these metrics if they differ from the current one, and tells the program.
   void resize(const Metrics& m);
@@ -65,10 +65,10 @@ class Direct {
 
   // Checks a present against the current surface: the rectangles to copy, clipped. Empty if it's
   // for an old surface. Either way, answer it with presented().
-  std::vector<Rect> rects(const axtui::wire::Value& present) const;
-  void presented(const axtui::wire::Value& present);
+  std::vector<Rect> rects(const tuitron::wire::Value& present) const;
+  void presented(const tuitron::wire::Value& present);
 
-  void send(const axtui::wire::Value& message);
+  void send(const tuitron::wire::Value& message);
 
  private:
 #if defined(_WIN32)
@@ -81,7 +81,7 @@ class Direct {
   void read_loop();
   void flush();
   void drop_surface();
-  void read_lines(std::vector<axtui::wire::Value>& out, bool& changed);
+  void read_lines(std::vector<tuitron::wire::Value>& out, bool& changed);
 
   std::function<void()> wake_;
   [[maybe_unused]] int fd_ = -1;  // unused on Windows, which has no drawing mode yet
@@ -92,7 +92,7 @@ class Direct {
   std::atomic<bool> closed_{false};
   bool active_ = false, native_ = false;
   std::vector<std::string> features_;
-  axtui::wire::Lines lines_;
+  tuitron::wire::Lines lines_;
   std::string outbox_;
   std::string dir_;
   Surface surface_;
@@ -100,4 +100,4 @@ class Direct {
   [[maybe_unused]] size_t mapped_ = 0;
 };
 
-}  // namespace axhost
+}  // namespace tuihost

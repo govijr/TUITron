@@ -9,12 +9,12 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "axtui/axtui.hpp"
-#include "axtui/test.hpp"
+#include "tuitron/tuitron.hpp"
+#include "tuitron/test.hpp"
 #include "earth.hpp"
 #include "quakes.hpp"
 
-using namespace axtui;
+using namespace tuitron;
 using globe::Camera;
 using globe::Place;
 using globe::Quake;

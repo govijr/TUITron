@@ -3,9 +3,9 @@
 #include <string>
 #include <vector>
 
-#include "axtui/input.hpp"
+#include "tuitron/input.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 class Editor {
  public:
@@ -39,4 +39,4 @@ class Editor {
   size_t at_ = 0;  // history_.size() is the draft
 };
 
-}  // namespace axtui
+}  // namespace tuitron

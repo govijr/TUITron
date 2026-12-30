@@ -11,10 +11,10 @@
 #include <cmath>
 #include <cstring>
 
-#include "axtui/canvas.hpp"
-#include "axtui/image.hpp"
+#include "tuitron/canvas.hpp"
+#include "tuitron/image.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 Bitmap load_image(const std::string& path, int max_side) {
   Bitmap out;
@@ -34,4 +34,4 @@ Bitmap load_image(const std::string& path, int max_side) {
   return resized(full, std::max(1, static_cast<int>(std::lround(w * k))), std::max(1, static_cast<int>(std::lround(h * k))));
 }
 
-}  // namespace axtui
+}  // namespace tuitron

@@ -17,6 +17,6 @@ func open(where string) (io.Reader, io.Writer, error) {
 		return nil, nil, errors.New("not in a window")
 	}
 	syscall.CloseOnExec(fd)
-	file := os.NewFile(uintptr(fd), "axtui")
+	file := os.NewFile(uintptr(fd), "tuitron")
 	return file, file, nil
 }

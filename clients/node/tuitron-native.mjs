@@ -1,6 +1,6 @@
-// Native desktop features for terminal programs running in AXTUI Desktop (docs/native-api.md).
+// Native desktop features for terminal programs running in TUItron Desktop (docs/native-api.md).
 //
-//   import { connect } from './axtui-native.mjs'
+//   import { connect } from './tuitron-native.mjs'
 //   const app = await connect()
 //   app.menu([{ title: 'File', items: [{ id: 'open', title: 'Open…', key: 'cmd+o' }] }])
 //   app.on('menu', async ({ id }) => { if (id === 'open') load(await app.openFile()) })
@@ -72,8 +72,8 @@ class App extends EventEmitter {
 
 /** Connects to the window, or gives an app whose calls do nothing. Call it once, early on. */
 export function connect(timeout = 2000) {
-  const where = process.env.AXTUI_DIRECT ?? ''
-  delete process.env.AXTUI_DIRECT // so programs this one starts don't use it too
+  const where = process.env.TUITRON_DIRECT ?? ''
+  delete process.env.TUITRON_DIRECT // so programs this one starts don't use it too
   const pipes = where.startsWith('\\\\') // on Windows, a pair of named pipes; elsewhere, a descriptor
   if (!pipes && !(Number(where) >= 3)) return Promise.resolve(new App())
   return new Promise((resolve) => {

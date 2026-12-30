@@ -13,7 +13,7 @@
 
 #include "session.hpp"
 
-namespace axhost {
+namespace tuihost {
 
 struct FontSpec {
   std::string path;                     // empty: the platform's monospace font
@@ -111,4 +111,4 @@ class Renderer {
   CursorRect cursor_rect_;
 };
 
-}  // namespace axhost
+}  // namespace tuihost

@@ -1,4 +1,4 @@
-#include "axtui/presenter.hpp"
+#include "tuitron/presenter.hpp"
 
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -10,10 +10,10 @@
 #include <cstring>
 #include <thread>
 
-#include "axtui/log.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/log.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 // Big enough that a full redraw is tens of images, small enough that a blinking caret is cheap.
@@ -76,7 +76,7 @@ void Presenter::send(std::string& out, const std::string& pixels, const Tile& t,
                            std::to_string(t.x / term_.size().cell_w + 1) + "H\x1b_Ga=T,q=1,C=1,f=32,i=" + std::to_string(id) +
                            ",p=1,s=" + std::to_string(t.w) + ",v=" + std::to_string(t.h);
   if (term_.shared_memory()) {
-    const std::string name = "/axtui-" + std::to_string(getpid()) + "-" + std::to_string(serial);
+    const std::string name = "/tuitron-" + std::to_string(getpid()) + "-" + std::to_string(serial);
     if (to_shared_memory(name, pixels)) {
       out += head + ",t=s;" + base64(name) + "\x1b\\";
       return;
@@ -155,7 +155,7 @@ bool Presenter::present(const Canvas& c, float caret_x, float caret_y) {
     // Only now is the old image replaced, so there's never a gap on screen.
     if (t.shown) out += "\x1b_Ga=d,d=I,q=2,i=" + std::to_string(job.id == base_ + job.tile * 2 + 1 ? job.id + 1 : job.id - 1) + "\x1b\\";
     if (term_.shared_memory()) {
-      names_.push_back("/axtui-" + std::to_string(getpid()) + "-" + std::to_string(job.serial));
+      names_.push_back("/tuitron-" + std::to_string(getpid()) + "-" + std::to_string(job.serial));
       if (names_.size() > 512) names_.pop_front();
     }
     t.second = job.id != base_ + job.tile * 2 + 1;
@@ -171,4 +171,4 @@ bool Presenter::present(const Canvas& c, float caret_x, float caret_y) {
   return term_.write(out);
 }
 
-}  // namespace axtui
+}  // namespace tuitron

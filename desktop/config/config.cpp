@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <sstream>
 
-namespace axhost {
+namespace tuihost {
 namespace {
 
 bool valid_id(const std::string& id) {
@@ -225,7 +225,7 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
         m.notarize = true;
         m.notary_profile = *profile;
       } else {
-        return fail("macos.notarize must be a keychain profile name, or true to use AXTUI_NOTARY_* environment variables");
+        return fail("macos.notarize must be a keychain profile name, or true to use TUITRON_NOTARY_* environment variables");
       }
     }
     if (m.notarize && m.sign == "-") return fail("macos.notarize needs macos.sign set to a Developer ID Application identity");
@@ -248,7 +248,7 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
     if (!valid_feed_url(u.feed))
       return fail("update.feed must be an https:// address (http:// only for localhost, to test)");
     if (!sign::from_base64<32>(u.public_key))
-      return fail("update.public_key must be the public key axtui keygen printed (base64, 44 characters)");
+      return fail("update.public_key must be the public key tuitron keygen printed (base64, 44 characters)");
   }
 
   if (const auto agent = t["agent"]; agent) {
@@ -315,4 +315,4 @@ std::string to_toml(const AppConfig& c, const fs::path& relative_to) {
   return o.str();
 }
 
-}  // namespace axhost
+}  // namespace tuihost

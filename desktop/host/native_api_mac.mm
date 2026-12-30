@@ -9,14 +9,14 @@
 
 #include "native.hpp"
 
-using axtui::wire::Value;
+using tuitron::wire::Value;
 
-namespace axhost {
+namespace tuihost {
 void push_command(Command c);  // native_mac.mm
 }
 
 namespace {
-axhost::Reply g_reply;
+tuihost::Reply g_reply;
 NSMutableArray<NSMenuItem*>* g_menus = nil;  // the program's, in the menu bar
 NSStatusItem* g_status = nil;
 NSString* g_badge = @"";
@@ -51,9 +51,9 @@ NSString* equivalent(const std::string& key) {
 }  // namespace
 
 // Draws the Dock icon with a progress bar over it.
-@interface AxtuiDockProgress : NSView
+@interface TuitronDockProgress : NSView
 @end
-@implementation AxtuiDockProgress
+@implementation TuitronDockProgress
 - (void)drawRect:(NSRect)rect {
   [NSApp.applicationIconImage drawInRect:self.bounds];
   const NSRect track = NSMakeRect(12, 10, NSWidth(self.bounds) - 24, 12);
@@ -66,9 +66,9 @@ NSString* equivalent(const std::string& key) {
 }
 @end
 
-@interface AxtuiNative : NSObject <UNUserNotificationCenterDelegate, NSTextFieldDelegate>
+@interface TuitronNative : NSObject <UNUserNotificationCenterDelegate, NSTextFieldDelegate>
 @end
-@implementation AxtuiNative
+@implementation TuitronNative
 - (void)menu:(NSMenuItem*)item {
   reply(Value::message("menu").set("id", std::string([item.representedObject UTF8String])));
 }
@@ -76,24 +76,24 @@ NSString* equivalent(const std::string& key) {
 - (void)status:(id)sender {
   NSEvent* e = NSApp.currentEvent;
   if (e.type != NSEventTypeRightMouseDown && !(e.modifierFlags & NSEventModifierFlagControl)) {
-    axhost::push_command(axhost::Command::Toggle);
+    tuihost::push_command(tuihost::Command::Toggle);
     return;
   }
   NSMenu* menu = [[NSMenu alloc] init];
-  auto add = [&](NSString* title, axhost::Command c) {
+  auto add = [&](NSString* title, tuihost::Command c) {
     NSMenuItem* i = [menu addItemWithTitle:title action:@selector(command:) keyEquivalent:@""];
     i.target = self;
     i.tag = static_cast<NSInteger>(c);
   };
-  add(@"Show or Hide", axhost::Command::Toggle);
-  if (g_settings_spec.kind == Value::Kind::Object) add(@"Settings…", axhost::Command::Settings);
+  add(@"Show or Hide", tuihost::Command::Toggle);
+  if (g_settings_spec.kind == Value::Kind::Object) add(@"Settings…", tuihost::Command::Settings);
   [menu addItem:[NSMenuItem separatorItem]];
-  add(@"Quit", axhost::Command::Quit);
+  add(@"Quit", tuihost::Command::Quit);
   // Shown by hand, so a plain click still reaches this method instead of opening a menu.
   [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(g_status.button.bounds) + 4) inView:g_status.button];
 }
 - (void)command:(NSMenuItem*)item {
-  axhost::push_command(static_cast<axhost::Command>(item.tag));
+  tuihost::push_command(static_cast<tuihost::Command>(item.tag));
 }
 
 - (void)changed:(NSControl*)control {
@@ -109,7 +109,7 @@ NSString* equivalent(const std::string& key) {
     for (Value& f : fields.items) {
       if (f.str("key") != key) continue;
       const Value* before = f.get("value");
-      if (before && axtui::wire::dump(*before) == axtui::wire::dump(v)) return;  // left a text field without changing it
+      if (before && tuitron::wire::dump(*before) == tuitron::wire::dump(v)) return;  // left a text field without changing it
       f.fields.erase(std::remove_if(f.fields.begin(), f.fields.end(), [](const auto& kv) { return kv.first == "value"; }), f.fields.end());
       f.set("value", v);
     }
@@ -134,10 +134,10 @@ NSString* equivalent(const std::string& key) {
 }
 @end
 
-namespace axhost {
+namespace tuihost {
 namespace {
-AxtuiNative* native() {
-  static AxtuiNative* n = [[AxtuiNative alloc] init];
+TuitronNative* native() {
+  static TuitronNative* n = [[TuitronNative alloc] init];
   return n;
 }
 
@@ -151,7 +151,7 @@ void show_status() {
   }
   NSDockTile* dock = NSApp.dockTile;
   dock.badgeLabel = g_badge.length ? g_badge : nil;
-  dock.contentView = g_progress >= 0 ? [[AxtuiDockProgress alloc] initWithFrame:NSMakeRect(0, 0, dock.size.width, dock.size.height)] : nil;
+  dock.contentView = g_progress >= 0 ? [[TuitronDockProgress alloc] initWithFrame:NSMakeRect(0, 0, dock.size.width, dock.size.height)] : nil;
   [dock display];
 }
 }  // namespace
@@ -322,7 +322,7 @@ bool notify(const Value& message) {
     if (const Value* actions = message.get("actions"); actions && actions->kind == Value::Kind::Array && !actions->items.empty()) {
       // Buttons belong to a category, registered beforehand: one for each different set of buttons.
       static NSMutableDictionary<NSString*, UNNotificationCategory*>* categories = [NSMutableDictionary dictionary];
-      NSString* name = ns(axtui::wire::dump(*actions));
+      NSString* name = ns(tuitron::wire::dump(*actions));
       if (!categories[name]) {
         NSMutableArray<UNNotificationAction*>* buttons = [NSMutableArray array];
         for (const Value& a : actions->items)
@@ -443,7 +443,7 @@ bool register_hotkey(const KeyCombo& keys) {
       1, &pressed, nullptr, nullptr);
   const UInt32 mods = (keys.cmd ? cmdKey : 0) | (keys.ctrl ? controlKey : 0) | (keys.alt ? optionKey : 0) | (keys.shift ? shiftKey : 0);
   EventHotKeyRef ref = nullptr;
-  return RegisterEventHotKey(code, mods, EventHotKeyID{'axtu', 1}, GetApplicationEventTarget(), 0, &ref) == noErr;
+  return RegisterEventHotKey(code, mods, EventHotKeyID{'tuit', 1}, GetApplicationEventTarget(), 0, &ref) == noErr;
 }
 
 void show_app(SDL_Window* window) {
@@ -473,4 +473,4 @@ bool other_window_open(SDL_Window* window) {
   return g_settings.visible || NSApp.modalWindow || w.attachedSheet;
 }
 
-}  // namespace axhost
+}  // namespace tuihost

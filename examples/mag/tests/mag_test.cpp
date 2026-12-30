@@ -8,12 +8,12 @@
 #include <string>
 
 #include "article.hpp"
-#include "axtui/face.hpp"
-#include "axtui/flow.hpp"
-#include "axtui/test.hpp"
+#include "tuitron/face.hpp"
+#include "tuitron/flow.hpp"
+#include "tuitron/test.hpp"
 #include "magazine.hpp"
 
-using namespace axtui;
+using namespace tuitron;
 using namespace mag;
 
 static int failures = 0;

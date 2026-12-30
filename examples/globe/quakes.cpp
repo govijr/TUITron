@@ -12,8 +12,8 @@
 #include <sstream>
 #include <unordered_set>
 
-#include "axtui/loop.hpp"
-#include "axtui/text.hpp"
+#include "tuitron/loop.hpp"
+#include "tuitron/text.hpp"
 
 namespace globe {
 
@@ -110,7 +110,7 @@ std::string read_csv(std::string_view csv, std::vector<Quake>& out) {
       q.depth = number(row[column[kDepth]]);
       q.magnitude = number(row[column[kMagnitude]]);
       q.reviewed = row[column[kStatus]] == "reviewed";
-      q.place = axtui::visible(row[column[kPlace]]);
+      q.place = tuitron::visible(row[column[kPlace]]);
       std::replace(q.place.begin(), q.place.end(), '\n', ' ');
       if (q.place.empty()) q.place = "Unknown place";
     }
@@ -212,7 +212,7 @@ void Feed::run() {
     state_.loading = true;
     ++state_.version;
     lock.unlock();
-    axtui::wake();
+    tuitron::wake();
 
     std::string error;
     bool same = false;
@@ -225,7 +225,7 @@ void Feed::run() {
       curl_easy_reset(curl);
       curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
       curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, opt_.insecure ? "http,https" : "https");
-      curl_easy_setopt(curl, CURLOPT_USERAGENT, "axtui-globe/0.1");
+      curl_easy_setopt(curl, CURLOPT_USERAGENT, "tuitron-globe/0.1");
       curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");  // compressed, if possible
       curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
       curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
@@ -271,7 +271,7 @@ void Feed::run() {
     } else {
       ++failures;
     }
-    axtui::wake();
+    tuitron::wake();
   }
   if (curl) curl_easy_cleanup(curl);
 }

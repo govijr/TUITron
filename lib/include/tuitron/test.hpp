@@ -2,9 +2,9 @@
 #pragma once
 #include <string>
 
-#include "axtui/ui.hpp"
+#include "tuitron/ui.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 class Tester {
  public:
@@ -31,4 +31,4 @@ class Tester {
   double now_ = 0;
 };
 
-}  // namespace axtui
+}  // namespace tuitron

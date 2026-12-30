@@ -1,11 +1,11 @@
-// axtui: turns a terminal UI program into a desktop app.
+// tuitron: turns a terminal UI program into a desktop app.
 //
-//   axtui init [program]     write an axtui.toml for a program
-//   axtui check              read the config and show what it means
-//   axtui run                run the app in a window, without packaging it
-//   axtui build              package it: Name.app on macOS, a folder on Linux and Windows
-//   axtui keygen             make the key that signs updates
-//   axtui release            build a signed update and the feed that announces it
+//   tuitron init [program]   write a tuitron.toml for a program
+//   tuitron check            read the config and show what it means
+//   tuitron run              run the app in a window, without packaging it
+//   tuitron build            package it: Name.app on macOS, a folder on Linux and Windows
+//   tuitron keygen           make the key that signs updates
+//   tuitron release          build a signed update and the feed that announces it
 
 #include <cctype>
 #include <cstdio>
@@ -36,11 +36,11 @@
 #include <unistd.h>
 #endif
 
-using namespace axhost;
+using namespace tuihost;
 
 namespace {
 
-constexpr const char* kVersion = AXTUI_VERSION;
+constexpr const char* kVersion = TUITRON_VERSION;
 
 #if defined(_WIN32)
 constexpr const char* kExe = ".exe";
@@ -49,15 +49,15 @@ constexpr const char* kExe = "";
 #endif
 
 int fail(const std::string& message) {
-  std::fprintf(stderr, "axtui: %s\n", message.c_str());
+  std::fprintf(stderr, "tuitron: %s\n", message.c_str());
   return 1;
 }
 
 void usage() {
   std::printf(
-      "axtui %s: turns a terminal UI program into a desktop app.\n\n"
-      "usage: axtui <command> [options]\n\n"
-      "  init [program]   write an axtui.toml for a program (a file to bundle, or an installed command);\n"
+      "tuitron %s: turns a terminal UI program into a desktop app.\n\n"
+      "usage: tuitron <command> [options]\n\n"
+      "  init [program]   write a tuitron.toml for a program (a file to bundle, or an installed command);\n"
       "                   everything after the program is passed to it, so options for init go before it\n"
       "  check            read the config and show what it resolves to\n"
       "  run              run the app in a window, without packaging it\n"
@@ -69,24 +69,24 @@ void usage() {
       "  keygen           make the private key that signs updates, and print the public key for [update]\n"
       "  release          build a signed update and write the feed that announces it, into dist/update\n\n"
       "options:\n"
-      "  -c, --config FILE   default ./axtui.toml\n"
+      "  -c, --config FILE   default ./tuitron.toml\n"
       "  -o, --out DIR       where build puts the app, default dist next to the config\n"
       "  --sign IDENTITY     macOS: sign with this identity instead of macos.sign (\"-\" is ad hoc)\n"
       "  --notarize          macOS: notarize the disk image even if macos.notarize isn't set\n"
       "  --profile NAME      macOS: notarize with this keychain profile (implies --notarize)\n"
       "  --no-notarize       macOS: skip notarizing even if macos.notarize is set\n"
-      "  --no-wait           macOS: send it to Apple and return; finish later with axtui notarize --check\n"
+      "  --no-wait           macOS: send it to Apple and return; finish later with tuitron notarize --check\n"
       "  --check             notarize: see how a --no-wait submission went, and staple it if accepted\n"
       "                      (exits 3 while Apple is still checking it)\n"
       "  --id ID             notarize --check: the submission to look up (default: the one recorded beside the file)\n"
       "  --force             init, keygen: overwrite an existing file\n"
       "  --key FILE          keygen: where to write the key; release: the key to sign with\n"
-      "                      (default ~/.axtui/keys/<app id>.key; release also reads AXTUI_UPDATE_KEY)\n"
+      "                      (default ~/.tuitron/keys/<app id>.key; release also reads TUITRON_UPDATE_KEY)\n"
       "  --url URL           release: where the update will be downloaded from (default: the feed's folder)\n"
       "  --notes TEXT        release: what's new, shown to users\n\n"
       "notarization credentials, first found wins:\n"
-      "  AXTUI_NOTARY_KEY (.p8 path or its text), AXTUI_NOTARY_KEY_ID, AXTUI_NOTARY_ISSUER   App Store Connect API key\n"
-      "  AXTUI_NOTARY_APPLE_ID, AXTUI_NOTARY_TEAM_ID, AXTUI_NOTARY_PASSWORD                Apple ID, app-specific password\n"
+      "  TUITRON_NOTARY_KEY (.p8 path or its text), TUITRON_NOTARY_KEY_ID, TUITRON_NOTARY_ISSUER  App Store Connect API key\n"
+      "  TUITRON_NOTARY_APPLE_ID, TUITRON_NOTARY_TEAM_ID, TUITRON_NOTARY_PASSWORD          Apple ID, app-specific password\n"
       "  --profile, or macos.notarize = \"profile\"      from: xcrun notarytool store-credentials profile\n",
       kVersion);
 }
@@ -107,17 +107,17 @@ fs::path self_path() {
 #endif
 }
 
-// axtui-host lives next to axtui, unless AXTUI_HOST says otherwise.
+// tuitron-host lives next to tuitron, unless TUITRON_HOST says otherwise.
 std::optional<fs::path> find_host(std::string& error) {
-  if (const char* env = std::getenv("AXTUI_HOST"); env && *env) {
+  if (const char* env = std::getenv("TUITRON_HOST"); env && *env) {
     if (fs::is_regular_file(env)) return fs::path(env);
-    error = "AXTUI_HOST points at " + std::string(env) + ", which doesn't exist";
+    error = "TUITRON_HOST points at " + std::string(env) + ", which doesn't exist";
     return std::nullopt;
   }
-  const fs::path host = self_path().parent_path() / (std::string("axtui-host") + kExe);
+  const fs::path host = self_path().parent_path() / (std::string("tuitron-host") + kExe);
   std::error_code ec;
   if (fs::is_regular_file(host, ec)) return host;
-  error = "can't find axtui-host next to axtui (looked for " + host.string() + "); set AXTUI_HOST";
+  error = "can't find tuitron-host next to tuitron (looked for " + host.string() + "); set TUITRON_HOST";
   return std::nullopt;
 }
 
@@ -143,7 +143,7 @@ void copy_into(const fs::path& from, const fs::path& to) {
 struct Args {
   std::string command;
   std::vector<std::string> positional;
-  fs::path config = "axtui.toml";
+  fs::path config = "tuitron.toml";
   fs::path out;
   std::string sign, profile, id, url, notes;
   fs::path key;
@@ -154,7 +154,7 @@ std::optional<Args> parse(int argc, char** argv) {
   Args a;
   for (int i = 1; i < argc; ++i) {
     const std::string s = argv[i];
-    // What follows init's program is the program's, flags and all: axtui init python3 -m myapp.
+    // What follows init's program is the program's, flags and all: tuitron init python3 -m myapp.
     if (a.command == "init" && (s == "--" || !a.positional.empty() || s.rfind("-", 0) != 0)) {
       a.positional.insert(a.positional.end(), argv + i + (a.positional.empty() && s == "--" ? 1 : 0), argv + argc);
       break;
@@ -170,7 +170,7 @@ std::optional<Args> parse(int argc, char** argv) {
       usage();
       std::exit(0);
     } else if (s == "--version" || s == "version") {
-      std::printf("axtui %s\n", kVersion);
+      std::printf("tuitron %s\n", kVersion);
       std::exit(0);
     } else if (s == "-c" || s == "--config") {
       auto v = value();
@@ -198,7 +198,7 @@ std::optional<Args> parse(int argc, char** argv) {
     else if (s == "--check") a.check = true;
     else if (s == "--force") a.force = true;
     else if (s.rfind("-", 0) == 0) {
-      fail("unknown option " + s + " (see axtui --help)");
+      fail("unknown option " + s + " (see tuitron --help)");
       return std::nullopt;
     } else if (a.command.empty()) a.command = s;
     else a.positional.push_back(s);
@@ -268,7 +268,7 @@ int cmd_init(const Args& a) {
   }
 
   std::ostringstream o;
-  o << "# How " << name << " becomes a desktop app. `axtui run` tries it; `axtui build` packages it.\n\n"
+  o << "# How " << name << " becomes a desktop app. `tuitron run` tries it; `tuitron build` packages it.\n\n"
     << "[app]\n"
     << "name = " << toml_string(name) << "\n"
     << "id = \"com.example." << (id_part.empty() ? "app" : id_part) << "\"   # reverse DNS, unique to your app\n"
@@ -290,14 +290,14 @@ int cmd_init(const Args& a) {
     << "# foreground = \"e6e6e6\"\n\n"
     << "[env]\n"
     << "# MY_APP_MODE = \"desktop\"\n\n"
-    << "# [macos]   # to share the app with other Macs (axtui package)\n"
+    << "# [macos]   # to share the app with other Macs (tuitron package)\n"
     << "# sign = \"Developer ID Application: Your Name (TEAMID)\"   # see: security find-identity -v -p codesigning\n"
     << "# notarize = \"my-notary-profile\"   # from: xcrun notarytool store-credentials my-notary-profile\n"
-    << "#                                  # or true, with AXTUI_NOTARY_* environment variables in CI\n";
+    << "#                                  # or true, with TUITRON_NOTARY_* environment variables in CI\n";
   write_file(a.config, o.str());
   std::printf("wrote %s\n", a.config.string().c_str());
-  if (a.positional.empty()) std::printf("set app.exec to your program, then run `axtui run`\n");
-  else std::printf("try it with `axtui run`, build it with `axtui build`, or a .dmg with `axtui package`\n");
+  if (a.positional.empty()) std::printf("set app.exec to your program, then run `tuitron run`\n");
+  else std::printf("try it with `tuitron run`, build it with `tuitron build`, or a .dmg with `tuitron package`\n");
   return 0;
 }
 
@@ -315,7 +315,7 @@ int cmd_check(const Args& a) {
 
 // ---- run ----
 
-// axtui mcp: what an agent starts to use an app that's running. The host does the work, and so does a built
+// tuitron mcp: what an agent starts to use an app that's running. The host does the work, and so does a built
 // app itself: "My App.app/Contents/MacOS/My-App" --mcp.
 int cmd_mcp(const Args& a) {
   std::string error;
@@ -420,9 +420,9 @@ std::string xml_escape(const std::string& s) {
 bool clear_output(const fs::path& path, std::string& error) {
   std::error_code ec;
   if (!fs::exists(path, ec)) return true;
-  const bool ours = fs::exists(path / "Contents" / "Resources" / "axtui.toml", ec) || fs::exists(path / "axtui.toml", ec);
+  const bool ours = fs::exists(path / "Contents" / "Resources" / "tuitron.toml", ec) || fs::exists(path / "tuitron.toml", ec);
   if (!ours) {
-    error = path.string() + " exists and wasn't made by axtui build; move it away first";
+    error = path.string() + " exists and wasn't made by tuitron build; move it away first";
     return false;
   }
   fs::remove_all(path, ec);
@@ -445,7 +445,7 @@ std::string outside_program(const AppConfig& c) {
   return {};
 }
 
-void warn(const std::string& message) { std::fprintf(stderr, "axtui: warning: %s\n", message.c_str()); }
+void warn(const std::string& message) { std::fprintf(stderr, "tuitron: warning: %s\n", message.c_str()); }
 
 // Windows: the icon as an .ico, beside the app, for the installer.
 [[maybe_unused]] fs::path icon_file(const fs::path& out_dir, const AppConfig& c) { return out_dir / ("." + safe_name(c.name) + ".ico"); }
@@ -515,7 +515,7 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
     if (c.cwd != "home" && c.cwd != "app") {
       const fs::path r = fs::path(c.cwd).lexically_relative(c.file.parent_path());
       if (!r.empty() && *r.begin() != "..")
-        std::fprintf(stderr, "axtui: warning: app.cwd is inside the project (%s); the built app will still use that absolute path\n", c.cwd.c_str());
+        std::fprintf(stderr, "tuitron: warning: app.cwd is inside the project (%s); the built app will still use that absolute path\n", c.cwd.c_str());
     }
 
     [[maybe_unused]] bool has_icon = false;
@@ -531,7 +531,7 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
       has_icon = true;
     }
 
-    write_file(resources / "axtui.toml", "# Written by axtui build. Paths are relative to this file.\n" + to_toml(bundled, resources));
+    write_file(resources / "tuitron.toml", "# Written by tuitron build. Paths are relative to this file.\n" + to_toml(bundled, resources));
 
     // Shared libraries: the host's (SDL and what it needs) and the program's, so the app runs on
     // machines that don't have them installed.
@@ -555,7 +555,7 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
            " was built for it." +
            (needs.file.string().rfind(resources.string(), 0) == 0  // the developer's own program, not ours
                 ? ""
-                : "\n  The axtui from a release, rather than one built from source, makes apps for macOS 12 and later."));
+                : "\n  The tuitron from a release, rather than one built from source, makes apps for macOS 12 and later."));
     }
     write_file(root / "Contents" / "Info.plist", info_plist(listed, exe_name, has_icon));
     // Apple silicon runs only signed code. Ad hoc ("-") runs on this Mac; a Developer ID runs on others.
@@ -616,7 +616,7 @@ void say(const std::string& s) {
   if (sub.status == "In Progress") {
     write_file(record_path(file), sub.id + "\n");
     say("submitted as " + sub.id + "; Apple is still checking it");
-    say("finish with: axtui notarize --check " + pkg::quote(file.string()));
+    say("finish with: tuitron notarize --check " + pkg::quote(file.string()));
     return checking ? 3 : 0;
   }
   fs::remove(record_path(file), ec);
@@ -626,7 +626,7 @@ void say(const std::string& s) {
   return fail(why);
 }
 
-// The disk image axtui package makes for a config, when notarize is given no file.
+// The disk image tuitron package makes for a config, when notarize is given no file.
 [[maybe_unused]] fs::path default_package(const AppConfig& c, const Args& a) {
   const fs::path out_dir = a.out.empty() ? c.file.parent_path() / "dist" : fs::absolute(a.out);
   return out_dir / (safe_name(c.name) + "-" + c.version + ".dmg");
@@ -648,7 +648,7 @@ int cmd_notarize(const Args& a) {
   fs::path file;
   if (!a.positional.empty()) file = fs::absolute(a.positional[0]);
   else if (c) file = default_package(*c, a);
-  else return fail("which file? axtui notarize path/to/App.dmg (or run it next to an axtui.toml)");
+  else return fail("which file? tuitron notarize path/to/App.dmg (or run it next to a tuitron.toml)");
   const std::string profile = !a.profile.empty() ? a.profile : c ? c->macos.notary_profile : std::string();
 
   auto auth = pkg::notary_auth(profile, error);
@@ -660,7 +660,7 @@ int cmd_notarize(const Args& a) {
       std::ifstream in(record_path(file));
       std::getline(in, id);
     }
-    if (id.empty()) return fail("no submission recorded for " + file.filename().string() + "; pass --id, or submit it with axtui notarize");
+    if (id.empty()) return fail("no submission recorded for " + file.filename().string() + "; pass --id, or submit it with tuitron notarize");
     pkg::Submission sub;
     if (!pkg::notary_info(id, *auth, sub, error)) return fail(error);
     return finish_submission(file, sub, *auth, true);
@@ -760,7 +760,7 @@ fs::path default_key_path(const std::string& app_id) {
 #if defined(_WIN32)
   if (!home) home = std::getenv("USERPROFILE");
 #endif
-  return fs::path(home ? home : ".") / ".axtui" / "keys" / ((app_id.empty() ? std::string("update") : app_id) + ".key");
+  return fs::path(home ? home : ".") / ".tuitron" / "keys" / ((app_id.empty() ? std::string("update") : app_id) + ".key");
 }
 
 // A key file: comment lines, then the private key in base64.
@@ -787,7 +787,7 @@ int cmd_keygen(const Args& a) {
   if (c && !a.key.empty()) {
     const fs::path r = path.lexically_relative(c->file.parent_path());
     if (!r.empty() && *r.begin() != "..")
-      std::fprintf(stderr, "axtui: warning: %s is inside the project; keep it out of version control\n", path.string().c_str());
+      std::fprintf(stderr, "tuitron: warning: %s is inside the project; keep it out of version control\n", path.string().c_str());
   }
   const auto seed = sign::generate();
   if (!seed) return fail("couldn't get random bytes from the system");
@@ -795,7 +795,7 @@ int cmd_keygen(const Args& a) {
   {
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
     if (!f) return fail("couldn't write " + path.string());
-    f << "# axtui update signing key" << (c ? " for " + c->id : std::string()) << ". Keep it secret and backed up: updates\n"
+    f << "# tuitron update signing key" << (c ? " for " + c->id : std::string()) << ". Keep it secret and backed up: updates\n"
       << "# signed with any other key are refused, so losing it means users must reinstall by hand.\n"
       << sign::base64(*seed) << "\n";
   }
@@ -804,9 +804,9 @@ int cmd_keygen(const Args& a) {
 #endif
   const std::string pub = sign::base64(sign::public_key(*seed));
   std::printf("wrote the private key to %s (only you can read it)\n\n", path.string().c_str());
-  std::printf("add this to axtui.toml:\n\n[update]\nfeed = \"https://example.com/%s/feed.json\"\npublic_key = \"%s\"\n\n",
+  std::printf("add this to tuitron.toml:\n\n[update]\nfeed = \"https://example.com/%s/feed.json\"\npublic_key = \"%s\"\n\n",
               c ? safe_name(c->name).c_str() : "myapp", pub.c_str());
-  std::printf("for CI, put the key's last line in a secret named AXTUI_UPDATE_KEY.\n");
+  std::printf("for CI, put the key's last line in a secret named TUITRON_UPDATE_KEY.\n");
   return 0;
 }
 
@@ -827,7 +827,7 @@ int cmd_release(const Args& a) {
   std::string error;
   const auto c = load_for_build(a, error);
   if (!c) return fail(error);
-  if (!c->update.enabled()) return fail("add an [update] section to axtui.toml first (axtui keygen prints one)");
+  if (!c->update.enabled()) return fail("add an [update] section to tuitron.toml first (tuitron keygen prints one)");
 
   // The key, from the flag, the environment (CI) or where keygen put it.
   std::optional<sign::Seed> seed;
@@ -838,12 +838,12 @@ int cmd_release(const Args& a) {
     std::ostringstream s;
     s << in.rdbuf();
     seed = read_key(s.str()), from = a.key.string();
-  } else if (const char* env = std::getenv("AXTUI_UPDATE_KEY"); env && *env) {
-    seed = read_key(env), from = "AXTUI_UPDATE_KEY";
+  } else if (const char* env = std::getenv("TUITRON_UPDATE_KEY"); env && *env) {
+    seed = read_key(env), from = "TUITRON_UPDATE_KEY";
   } else {
     const fs::path p = default_key_path(c->id);
     std::ifstream in(p, std::ios::binary);
-    if (!in) return fail("no signing key: pass --key, set AXTUI_UPDATE_KEY, or make one with axtui keygen");
+    if (!in) return fail("no signing key: pass --key, set TUITRON_UPDATE_KEY, or make one with tuitron keygen");
     std::ostringstream s;
     s << in.rdbuf();
     seed = read_key(s.str()), from = p.string();
@@ -952,5 +952,5 @@ int main(int argc, char** argv) {
   if (args->command == "notarize") return cmd_notarize(*args);
   if (args->command == "keygen") return cmd_keygen(*args);
   if (args->command == "release") return cmd_release(*args);
-  return fail("unknown command " + args->command + " (see axtui --help)");
+  return fail("unknown command " + args->command + " (see tuitron --help)");
 }

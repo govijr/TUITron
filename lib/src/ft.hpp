@@ -8,9 +8,9 @@
 #include <string_view>
 #include <vector>
 
-#include "axtui/canvas.hpp"
+#include "tuitron/canvas.hpp"
 
-namespace axtui::ft {
+namespace tuitron::ft {
 
 // A font file, and how to make it look like the style asked for when it has none of its own.
 struct FontRef {
@@ -52,4 +52,4 @@ Run shape(std::string_view text, const FontRef& font, float px, bool bold, bool 
 // glyph has colours of its own (emoji). The caller sets the glyph's left and top.
 Glyph rasterize(const Run& run, int w, int h, float x, int baseline);
 
-}  // namespace axtui::ft
+}  // namespace tuitron::ft

@@ -22,7 +22,7 @@ class Terminal:
         self.home = tempfile.TemporaryDirectory()
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
-            for k in ("TMUX", "STY", "AXTUI_FONT", "NO_MOTION", "AXTUI_SHM", "AXTUI_LOG", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"):
+            for k in ("TMUX", "STY", "TUITRON_FONT", "NO_MOTION", "TUITRON_SHM", "TUITRON_LOG", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"):
                 os.environ.pop(k, None)
             os.environ["HOME"] = os.path.realpath(self.home.name)
             os.environ.update(dict(env))
@@ -221,7 +221,7 @@ def cpu(pid):
 
 for shm in (True, False):
     how = "shared memory" if shm else "direct"
-    t = Terminal(shm=shm, env={"AXTUI_SHM": "1"})
+    t = Terminal(shm=shm, env={"TUITRON_SHM": "1"})
     t.ready()
     screen, whole = t.screen()
     check(t.kinds == {"s" if shm else "d"}, f"{how}: is used", t.kinds)
@@ -286,15 +286,15 @@ for keyboard in (True, False):
 # A terminal that says it can read shared memory, and then can't: it says so, and the app
 # sends everything again another way.
 for app, name in ((HELLO, "hello"),):
-    log = os.path.join(tempfile.mkdtemp(), "axtui.log")
-    t = Terminal(app=app, broken_shm=True, env={"AXTUI_LOG": log, "AXTUI_SHM": "1"})
+    log = os.path.join(tempfile.mkdtemp(), "tuitron.log")
+    t = Terminal(app=app, broken_shm=True, env={"TUITRON_LOG": log, "TUITRON_SHM": "1"})
     t.ready()
     whole = t.screen()[1]
     check(whole and "d" in t.kinds and not t.errors, f"{name}: when shared memory fails, it draws another way", (len(t.images), t.kinds, t.errors[:2]))
     t.send("q")
     t.wait()
     text = open(log).read() if os.path.exists(log) else ""
-    check("shared memory yes" in text and "switching to direct transfer" in text and "frame 0" in text, f"{name}: AXTUI_LOG says what happened", text[-300:])
+    check("shared memory yes" in text and "switching to direct transfer" in text and "frame 0" in text, f"{name}: TUITRON_LOG says what happened", text[-300:])
 # Like Rex 1.0.2: it says it can read shared memory, but shows nothing and says nothing.
 # So it isn't used unless asked for.
 for app, name in ((HELLO, "hello"),):

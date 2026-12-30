@@ -4,7 +4,7 @@
 #include <cctype>
 #include <map>
 
-namespace axhost {
+namespace tuihost {
 
 std::optional<KeyCombo> parse_keys(const std::string& text) {
   static const std::map<std::string, std::string> names = {
@@ -55,4 +55,4 @@ KeyCombo local_keys(KeyCombo k) {
   return k;
 }
 
-}  // namespace axhost
+}  // namespace tuihost

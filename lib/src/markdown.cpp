@@ -1,10 +1,10 @@
-#include "axtui/markdown.hpp"
+#include "tuitron/markdown.hpp"
 
 #include <sstream>
 
-#include "axtui/text.hpp"
+#include "tuitron/text.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 static std::vector<Span> inline_spans(const std::string& s, const Theme& t, bool bold) {
   std::vector<Span> out;
@@ -72,4 +72,4 @@ Node markdown(const std::string& source, const Look& look) {
   return col(std::move(out));
 }
 
-}  // namespace axtui
+}  // namespace tuitron

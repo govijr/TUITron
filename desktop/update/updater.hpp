@@ -14,12 +14,12 @@
 
 #include "feed.hpp"
 
-namespace axhost::update {
+namespace tuihost::update {
 
 namespace fs = std::filesystem;
 
 struct Settings {
-  std::string feed_url, public_key;  // public_key: base64, from the app's axtui.toml
+  std::string feed_url, public_key;  // public_key: base64, from the app's tuitron.toml
   std::string app_id, version;       // the running app's
   fs::path app;                      // the running app: Name.app, the AppImage, or the folder on Windows
   std::string platform = update::platform();
@@ -65,4 +65,4 @@ bool relaunch(const fs::path& app);
 // Downloads a URL into a file, at most `limit` bytes (0: no limit). Used for the feed too.
 bool download(const std::string& url, const fs::path& to, uint64_t limit, bool allow_file, std::string& error);
 
-}  // namespace axhost::update
+}  // namespace tuihost::update

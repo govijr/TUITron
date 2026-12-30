@@ -1,8 +1,8 @@
-// axtui.toml: how a TUI program becomes a desktop app. Read by both axtui-host and the axtui CLI.
+// tuitron.toml: how a TUI program becomes a desktop app. Read by both tuitron-host and the tuitron CLI.
 //
 //   [app]
 //   name = "Gallery"                 # required: the app's name, shown in the Dock and title bar
-//   id = "dev.axtui.gallery"         # required: reverse-DNS identifier
+//   id = "dev.tuitron.gallery"       # required: reverse-DNS identifier
 //   version = "1.0.0"
 //   exec = "build/gallery"           # the program to bundle, relative to this file
 //   args = ["--fast"]
@@ -30,17 +30,17 @@
 //   [env]
 //   MY_APP_MODE = "desktop"
 //
-//   [macos]                          # used by axtui build and axtui package
+//   [macos]                          # used by tuitron build and tuitron package
 //   sign = "Developer ID Application: Your Name (TEAMID)"   # default "-": ad hoc, runs only on this Mac
 //   entitlements = "entitlements.plist"
 //   notarize = "my-notary-profile"   # a keychain profile from `xcrun notarytool store-credentials`, or true
-//                                    # to take credentials only from AXTUI_NOTARY_* environment variables (CI)
+//                                    # to take credentials only from TUITRON_NOTARY_* environment variables (CI)
 //   minimum_system_version = "12.0"
 //   category = "public.app-category.developer-tools"
 //
 //   [update]                         # built-in updates (docs/updates.md)
-//   feed = "https://example.com/myapp/feed.json"   # what axtui release writes, wherever you host it
-//   public_key = "base64…"           # from axtui keygen; updates signed with any other key are refused
+//   feed = "https://example.com/myapp/feed.json"   # what tuitron release writes, wherever you host it
+//   public_key = "base64…"           # from tuitron keygen; updates signed with any other key are refused
 //   check_on_start = true            # look for one a few seconds after starting; false: only from the menu
 #pragma once
 
@@ -51,7 +51,7 @@
 #include <string>
 #include <vector>
 
-namespace axhost {
+namespace tuihost {
 
 namespace fs = std::filesystem;
 
@@ -74,8 +74,8 @@ struct WindowConfig {
 struct MacConfig {
   std::string sign = "-";           // a codesigning identity, or "-" for ad hoc
   fs::path entitlements;            // absolute once loaded, or empty
-  bool notarize = false;            // axtui package notarizes the disk image
-  std::string notary_profile;       // keychain profile; AXTUI_NOTARY_* environment variables take precedence
+  bool notarize = false;            // tuitron package notarizes the disk image
+  std::string notary_profile;       // keychain profile; TUITRON_NOTARY_* environment variables take precedence
   std::string minimum_system_version = "12.0";
   std::string category;             // LSApplicationCategoryType
 };
@@ -113,7 +113,7 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error);
 // Writes a config as TOML, with paths relative to `relative_to` where they're inside it.
 std::string to_toml(const AppConfig& config, const fs::path& relative_to);
 
-// A filesystem-safe form of the app's name, such as "AXTUI-Gallery".
+// A filesystem-safe form of the app's name, such as "TUItron-Gallery".
 std::string safe_name(const std::string& name);
 
-}  // namespace axhost
+}  // namespace tuihost

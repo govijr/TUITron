@@ -1,6 +1,6 @@
 """An app that updates itself on Windows, for real: 1.0.0 is running, finds 1.1.0 in its feed, asks, and restarts into it.
 
-windows_update_test.py path/to/axtui.exe folder/for/screenshots
+windows_update_test.py path/to/tuitron.exe folder/for/screenshots
 """
 import ctypes
 import functools
@@ -16,7 +16,7 @@ import threading
 import time
 from ctypes import wintypes
 
-AXTUI = os.path.abspath(sys.argv[1])
+TUITRON = os.path.abspath(sys.argv[1])
 SHOTS = pathlib.Path(sys.argv[2])
 SHOTS.mkdir(parents=True, exist_ok=True)
 user32, kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
@@ -82,8 +82,8 @@ def shot(name):
                     f"$i.Save('{SHOTS / (name + '.png')}')"], timeout=60, capture_output=True)
 
 
-def axtui(folder, *args):
-    r = subprocess.run([AXTUI, *args], cwd=folder, capture_output=True, timeout=120)
+def tuitron(folder, *args):
+    r = subprocess.run([TUITRON, *args], cwd=folder, capture_output=True, timeout=120)
     return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace")
 
 
@@ -99,18 +99,18 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(site)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     feed = f"http://127.0.0.1:{server.server_port}/feed.json"
-    code, said = axtui(project, "keygen", "--key", str(tmp / "test.key"))
+    code, said = tuitron(project, "keygen", "--key", str(tmp / "test.key"))
     public = re.search(r'public_key = "([^"]+)"', said)
     check(code == 0 and public, "a key is made")
     (project / "hello.cmd").write_text("@echo off\necho This is version:\ntype version.txt\n:again\nset /p x=\ngoto again\n")
 
     def release(version):
         (project / "version.txt").write_text(version)
-        (project / "axtui.toml").write_text(
-            f'[app]\nname = "Updating Äpp"\nid = "dev.axtui.test.updating"\nversion = "{version}"\nexec = "hello.cmd"\ninclude = ["version.txt"]\ncwd = "app"\n'
+        (project / "tuitron.toml").write_text(
+            f'[app]\nname = "Updating Äpp"\nid = "dev.tuitron.test.updating"\nversion = "{version}"\nexec = "hello.cmd"\ninclude = ["version.txt"]\ncwd = "app"\n'
             f'[window]\nsize = "60x14"\n[update]\nfeed = "{feed}"\npublic_key = "{public[1]}"\n', encoding="utf-8")
         shutil.rmtree(project / "dist", ignore_errors=True)
-        code, said = axtui(project, "release", "--key", str(tmp / "test.key"), "--notes", "Now with updates.")
+        code, said = tuitron(project, "release", "--key", str(tmp / "test.key"), "--notes", "Now with updates.")
         check(code == 0, f"{version} is released" + ("" if code == 0 else ": " + said))
         return project / "dist"
 

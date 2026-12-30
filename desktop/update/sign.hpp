@@ -12,7 +12,7 @@
 #include <string>
 #include <string_view>
 
-namespace axhost::sign {
+namespace tuihost::sign {
 
 using Seed = std::array<uint8_t, 32>;       // the private key
 using PublicKey = std::array<uint8_t, 32>;
@@ -64,4 +64,4 @@ std::optional<std::array<uint8_t, N>> from_base64(std::string_view text) {
   return out;
 }
 
-}  // namespace axhost::sign
+}  // namespace tuihost::sign

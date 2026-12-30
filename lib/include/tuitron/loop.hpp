@@ -2,10 +2,10 @@
 #pragma once
 #include <string>
 
-#include "axtui/canvas.hpp"
-#include "axtui/terminal.hpp"
+#include "tuitron/canvas.hpp"
+#include "tuitron/terminal.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 class App {
  public:
@@ -33,4 +33,4 @@ std::string run(App& app, LoopOptions options = {});
 // Draws another frame soon. Can be called from any thread.
 void wake();
 
-}  // namespace axtui
+}  // namespace tuitron

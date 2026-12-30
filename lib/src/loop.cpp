@@ -1,4 +1,4 @@
-#include "axtui/loop.hpp"
+#include "tuitron/loop.hpp"
 
 #include <fcntl.h>
 #include <poll.h>
@@ -10,11 +10,11 @@
 #include <chrono>
 #include <cmath>
 
-#include "axtui/direct.hpp"
-#include "axtui/log.hpp"
-#include "axtui/presenter.hpp"
+#include "tuitron/direct.hpp"
+#include "tuitron/log.hpp"
+#include "tuitron/presenter.hpp"
 
-namespace axtui {
+namespace tuitron {
 
 namespace {
 int g_pipe[2] = {-1, -1};
@@ -148,4 +148,4 @@ std::string run(App& app, LoopOptions options) {
   return "";
 }
 
-}  // namespace axtui
+}  // namespace tuitron
