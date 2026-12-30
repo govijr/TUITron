@@ -77,7 +77,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 - The repository is split into `lib/` (with `include/` and `src/`), `desktop/` (`config/`, `host/`, `cli/`) and one
   folder per example with its own tests. All programs are built into `build/bin`.
-- The GX interface prototype moved out of this repository.
 
 ### Fixed
 - TUItron Desktop apps kept the display from sleeping (SDL's default for games).
