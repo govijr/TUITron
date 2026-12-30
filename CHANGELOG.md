@@ -5,6 +5,27 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- The menu bar: `window.mode = "menubar"` makes any TUI a dropdown under an icon in the macOS menu bar, and
+  `window.hotkey` shows and hides an app from anywhere ([docs/desktop.md](docs/desktop.md#in-the-menu-bar)).
+- The native API ([docs/native-api.md](docs/native-api.md)): terminal programs can add menus, file dialogs, a settings
+  window, a badge, progress and notifications with buttons. Clients for Python, Node, Go and Rust are in `clients/`.
+- Agents ([docs/agents.md](docs/agents.md)): with `[agent] enabled = true`, AI agents can use an app through MCP once its
+  user agrees. `axtui mcp`, or a built app with `--mcp`, is the server.
+- `axtui build` and `axtui package` warn when an app runs something that isn't inside it, such as Python or Node.
+
+- Windows: the tray (`mode = "menubar"`), global shortcuts, the native API and agents, over named pipes only the user can
+  open. CI drives the real window there.
+
+### Fixed
+- Windows: the window never noticed that its program had ended; tools installed as `.cmd` files (npm's) couldn't be started;
+  opening an app also opened a console; and the title was the program's path.
+- `axtui init python3 -m myapp` failed with "unknown option -m". Everything after the program is now passed to it, and
+  a command that uses files in the project's folder is started there. So options for `init` go before the program.
+- A program that failed closed its window at once. The window now stays open with its last output and the exit code.
+- Apps said they ran on macOS 12 even when their libraries were built for a later one. The app now lists the version it
+  really needs, and `axtui build` says so.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

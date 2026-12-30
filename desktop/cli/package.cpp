@@ -1,5 +1,7 @@
 #include "package.hpp"
 
+#include "feed.hpp"
+
 #include <array>
 #include <chrono>
 #include <csignal>
@@ -289,6 +291,26 @@ bool bundle_libraries(const fs::path& binary, const fs::path& lib_dir, std::stri
 }
 
 // ---- macOS ----
+
+Minimum newest_minimum(const fs::path& app) {
+  Minimum newest;
+  for (const auto& e : fs::recursive_directory_iterator(app)) {
+    if (!e.is_regular_file() || e.is_symlink() || !is_native_binary(e.path())) continue;
+    std::string out;
+    if (!run("otool -l " + quote(e.path().string()), &out)) continue;
+    // LC_BUILD_VERSION says "minos 12.0"; older binaries have LC_VERSION_MIN_MACOSX and "version 10.13".
+    bool old_style = false;
+    for (const auto& raw : lines(out)) {
+      const std::string l = trim(raw);
+      if (l.rfind("cmd ", 0) == 0) old_style = l == "cmd LC_VERSION_MIN_MACOSX";
+      std::string version;
+      if (l.rfind("minos ", 0) == 0) version = trim(l.substr(6));
+      else if (old_style && l.rfind("version ", 0) == 0) version = trim(l.substr(8));
+      if (!version.empty() && (newest.version.empty() || update::compare_versions(version, newest.version) > 0)) newest = {version, e.path()};
+    }
+  }
+  return newest;
+}
 
 bool sign_file(const fs::path& file, const std::string& identity, std::string& error) {
   std::string command = "codesign --force --sign " + quote(identity);

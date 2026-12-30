@@ -11,8 +11,9 @@ AXTUI has two parts that work together or on their own:
 
 The packaged gallery app is about 11 MB, and `hello` is 155 KB.
 
-> **Status: early.** Everything has been built and tested on macOS. CI builds and tests AXTUI Desktop on Linux and
-> Windows, and the library on Linux, but neither has been tried by hand there yet. The library doesn't run on Windows.
+> **Status: early.** macOS is where it's used and tested most. Windows is a beta: CI runs real programs in real windows
+> there, with the tray, native API and agents, but it has had little use by hand, apps don't update themselves, and the
+> library and drawing mode don't run. Linux is built and tested in CI, and hasn't been tried by hand.
 
 ## Install
 
@@ -33,8 +34,11 @@ Ship an existing TUI as an app:
 cd path/to/my-tui
 axtui init python3 -m mytui                # writes axtui.toml
 axtui run                                  # try it in a window
-axtui package                              # dist/My-TUI-1.0.0.dmg
+axtui package                              # dist/My-tui-0.1.0.dmg
 ```
+
+`init` with a command, as here, makes an app that runs the Python and `mytui` you have installed. To give the app to other
+people, make your program a single file and [bundle that](docs/desktop.md#bundling-your-program).
 
 To build from source instead (needed for the library and examples):
 
@@ -67,6 +71,13 @@ int main() {
 ./build/bin/gallery    # everything the library can draw
 ```
 
+## More than a window
+
+- **[In the menu bar](docs/desktop.md#in-the-menu-bar)**: `mode = "menubar"` turns any TUI into a dropdown with a global shortcut (macOS, and the tray on Windows).
+- **[Native API](docs/native-api.md)**: menus, file dialogs, settings, badges and notifications for programs in Python,
+  Node, Go, Rust or anything else. The same program still runs in any terminal.
+- **[Agents](docs/agents.md)**: AI agents can use the app through MCP, if you turn it on and the user agrees.
+
 ## Examples
 
 | | |
@@ -87,6 +98,7 @@ desktop/             AXTUI Desktop (cross-platform)
   config/              reading axtui.toml, shared by the host and the CLI
   host/                axtui-host: the window (SDL3, SDL3_ttf, libghostty-vt, PTY)
   cli/                 axtui: init, run, check, build, package, notarize
+clients/             the native API for Python, Node, Go and Rust
 examples/<name>/     example apps, each with its own README and tests/
 tests/               the library's tests, and a fake kitty-graphics terminal that checks what apps send
 cmake/               shared build settings and axtui_bundle()

@@ -9,6 +9,7 @@ installed.
 | [claude-code](claude-code/axtui.toml) | [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`) | An AI coding CLI as an app |
 | [fix-storage](fix-storage/axtui.toml) | [fix-storage](https://github.com/govijr/fix-storage) | A Node TUI that draws with kitty graphics, shown in the window as in Ghostty or kitty |
 | [yazi](yazi/axtui.toml) | [yazi](https://github.com/sxyazi/yazi) (`brew install yazi`) | A Rust file manager |
+| [native](native/axtui.toml) | [a focus timer](native/timer.py), in Python | The menu bar, a global shortcut, menus, settings, notifications, and agents |
 
 ```sh
 cmake -S . -B build && cmake --build build -j

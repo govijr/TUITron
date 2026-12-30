@@ -57,9 +57,11 @@ void usage() {
   std::printf(
       "axtui %s: turns a terminal UI program into a desktop app.\n\n"
       "usage: axtui <command> [options]\n\n"
-      "  init [program]   write an axtui.toml for a program (a file to bundle, or an installed command)\n"
+      "  init [program]   write an axtui.toml for a program (a file to bundle, or an installed command);\n"
+      "                   everything after the program is passed to it, so options for init go before it\n"
       "  check            read the config and show what it resolves to\n"
       "  run              run the app in a window, without packaging it\n"
+      "  mcp              an MCP server for the app while it's open, for AI agents (needs [agent] enabled = true)\n"
       "  build            build the app into dist/: Name.app on macOS, a folder elsewhere\n"
       "  package          build, then make a file to hand out: .dmg (macOS), .AppImage (Linux), .zip (Windows)\n"
       "  notarize [file]  macOS: have Apple notarize a signed .dmg, .pkg, .zip or .app (default: package's .dmg)\n"
@@ -151,6 +153,11 @@ std::optional<Args> parse(int argc, char** argv) {
   Args a;
   for (int i = 1; i < argc; ++i) {
     const std::string s = argv[i];
+    // What follows init's program is the program's, flags and all: axtui init python3 -m myapp.
+    if (a.command == "init" && (s == "--" || !a.positional.empty() || s.rfind("-", 0) != 0)) {
+      a.positional.insert(a.positional.end(), argv + i + (a.positional.empty() && s == "--" ? 1 : 0), argv + argc);
+      break;
+    }
     auto value = [&]() -> std::optional<std::string> {
       if (i + 1 >= argc) {
         fail(s + " needs a value");
@@ -204,6 +211,39 @@ std::optional<Args> parse(int argc, char** argv) {
 
 // ---- init ----
 
+std::string toml_string(const std::string& s) {
+  std::string out = "\"";
+  for (char c : s) {
+    if (c == '"' || c == '\\') out += '\\';
+    out += c;
+  }
+  return out + "\"";
+}
+
+std::string toml_list(const std::vector<std::string>& v, size_t from) {
+  std::string out = "[";
+  for (size_t i = from; i < v.size(); ++i) out += (i > from ? ", " : "") + toml_string(v[i]);
+  return out + "]";
+}
+
+// Whether a command's arguments name something in dir: a file (node app.js), or a Python module
+// (python3 -m myapp). Such a command only works when it's started there.
+bool uses_folder(const std::vector<std::string>& command, const fs::path& dir) {
+  std::error_code ec;
+  for (size_t i = 1; i < command.size(); ++i) {
+    const std::string& arg = command[i];
+    if (arg.empty() || arg[0] == '-') continue;
+    if (fs::path(arg).is_relative() && fs::exists(dir / arg, ec)) return true;
+    if (command[i - 1] == "-m") {
+      std::string module = arg;
+      for (char& c : module)
+        if (c == '.') c = '/';
+      if (fs::exists(dir / module, ec) || fs::exists(dir / (module + ".py"), ec)) return true;
+    }
+  }
+  return false;
+}
+
 int cmd_init(const Args& a) {
   std::error_code ec;
   if (fs::exists(a.config, ec) && !a.force) return fail(a.config.string() + " already exists (use --force to replace it)");
@@ -213,30 +253,32 @@ int cmd_init(const Args& a) {
   std::string id_part;
   for (char c : safe_name(name)) id_part += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '-';
 
-  std::string program_line;
+  const bool bundled = a.positional.empty() || fs::is_regular_file(a.positional[0], ec);
+  const bool here = !bundled && uses_folder(a.positional, dir);
+  std::string program_line, args_line = "# args = []\n";
   if (a.positional.empty()) {
     program_line = "exec = \"path/to/your-program\"   # the program to bundle, relative to this file\n"
                    "# command = [\"python3\", \"-m\", \"myapp\"]   # or run an installed command instead\n";
-  } else if (fs::is_regular_file(a.positional[0], ec)) {
-    program_line = "exec = \"" + fs::path(a.positional[0]).generic_string() + "\"   # the program to bundle, relative to this file\n";
+  } else if (bundled) {
+    if (a.positional.size() > 1) args_line = "args = " + toml_list(a.positional, 1) + "\n";
+    program_line = "exec = " + toml_string(fs::path(a.positional[0]).generic_string()) + "   # the program to bundle, relative to this file\n";
   } else {
-    std::string list;
-    for (const auto& p : a.positional) list += (list.empty() ? "\"" : ", \"") + p + "\"";
-    program_line = "command = [" + list + "]   # an installed command; it isn't bundled\n";
+    program_line = "command = " + toml_list(a.positional, 0) + "   # an installed command; it isn't bundled\n";
   }
 
   std::ostringstream o;
   o << "# How " << name << " becomes a desktop app. `axtui run` tries it; `axtui build` packages it.\n\n"
     << "[app]\n"
-    << "name = \"" << name << "\"\n"
+    << "name = " << toml_string(name) << "\n"
     << "id = \"com.example." << (id_part.empty() ? "app" : id_part) << "\"   # reverse DNS, unique to your app\n"
     << "version = \"0.1.0\"\n"
     << program_line
-    << "# args = []\n"
+    << args_line
     << "# include = [\"assets\"]   # more files or folders bundled next to the program\n"
     << "# icon = \"icon.png\"      # a 1024x1024 .png, or an .icns\n"
-    << "cwd = \"home\"             # home, app (the program's folder) or a path\n"
-    << "shell_env = " << (a.positional.empty() || fs::is_regular_file(a.positional[0], ec) ? "false" : "true")
+    << (here ? "cwd = \".\"                # this folder, which the command needs; or home, or another path\n"
+             : "cwd = \"home\"             # home, app (the program's folder) or a path\n")
+    << "shell_env = " << (bundled ? "false" : "true")
     << "        # take PATH from the login shell (apps opened from the Dock get a minimal one)\n\n"
     << "[window]\n"
     << "size = \"100x32\"   # columns x rows\n"
@@ -271,6 +313,23 @@ int cmd_check(const Args& a) {
 }
 
 // ---- run ----
+
+// axtui mcp: what an agent starts to use an app that's running. The host does the work, and so does a built
+// app itself: "My App.app/Contents/MacOS/My-App" --mcp.
+int cmd_mcp(const Args& a) {
+  std::string error;
+  if (!load_config(a.config, error)) return fail(error);
+  const auto host = find_host(error);
+  if (!host) return fail(error);
+#if defined(_WIN32)
+  const std::wstring h = host->wstring(), cfg = fs::absolute(a.config).wstring();
+  return static_cast<int>(_wspawnl(_P_WAIT, h.c_str(), (L"\"" + h + L"\"").c_str(), L"--config", (L"\"" + cfg + L"\"").c_str(), L"--mcp", nullptr));
+#else
+  const std::string h = host->string(), config = fs::absolute(a.config).string();
+  execl(h.c_str(), h.c_str(), "--config", config.c_str(), "--mcp", static_cast<char*>(nullptr));
+  return fail("couldn't start " + h);
+#endif
+}
 
 int cmd_run(const Args& a) {
   std::string error;
@@ -348,6 +407,8 @@ std::string xml_escape(const std::string& s) {
   kv("LSMinimumSystemVersion", c.macos.minimum_system_version);
   if (!c.macos.category.empty()) kv("LSApplicationCategoryType", c.macos.category);
   if (has_icon) kv("CFBundleIconFile", "AppIcon");
+  // An app in the menu bar has no Dock icon and no menus of its own up there.
+  if (c.window.menubar) o << "  <key>LSUIElement</key>\n  <true/>\n";
   o << "  <key>NSHighResolutionCapable</key>\n  <true/>\n"
        "  <key>NSSupportsAutomaticGraphicsSwitching</key>\n  <true/>\n"
        "</dict>\n</plist>\n";
@@ -367,6 +428,23 @@ bool clear_output(const fs::path& path, std::string& error) {
   if (ec) error = "couldn't remove the old " + path.string() + ": " + ec.message();
   return !ec;
 }
+
+// What the program needs that isn't in the app, or empty. Someone else's machine may not have it.
+std::string outside_program(const AppConfig& c) {
+  if (c.exec.empty()) return c.command[0];
+  std::ifstream in(c.exec, std::ios::binary);
+  std::string line, word;
+  if (!std::getline(in, line) || line.rfind("#!", 0) != 0) return {};
+  std::istringstream words(line.substr(2));
+  while (words >> word) {
+    const std::string name = fs::path(word).filename().string();
+    if (name == "env" || name[0] == '-' || name.find('=') != std::string::npos) continue;
+    return name == "sh" || name == "bash" ? std::string() : name;  // every macOS and Linux has these
+  }
+  return {};
+}
+
+void warn(const std::string& message) { std::fprintf(stderr, "axtui: warning: %s\n", message.c_str()); }
 
 struct Built {
   fs::path root;      // Name.app, or the app folder
@@ -425,6 +503,10 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
       bundled.window.font = resources / "fonts" / c.window.font.filename();
       copy_into(c.window.font, bundled.window.font);
     }
+    if (!c.window.menubar_icon.empty()) {
+      bundled.window.menubar_icon = resources / ("menubar" + c.window.menubar_icon.extension().string());
+      copy_into(c.window.menubar_icon, bundled.window.menubar_icon);
+    }
     // A path cwd inside the project would point outside the bundle once it's moved.
     if (c.cwd != "home" && c.cwd != "app") {
       const fs::path r = fs::path(c.cwd).lexically_relative(c.file.parent_path());
@@ -459,7 +541,18 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
 #endif
 
 #if defined(__APPLE__)
-    write_file(root / "Contents" / "Info.plist", info_plist(c, exe_name, has_icon));
+    // The app can't run on a macOS older than its binaries were built for, whatever the config says.
+    AppConfig listed = c;
+    if (const pkg::Minimum needs = pkg::newest_minimum(root); !needs.version.empty() &&
+        update::compare_versions(needs.version, c.macos.minimum_system_version) > 0) {
+      listed.macos.minimum_system_version = needs.version;
+      warn("the app needs macOS " + needs.version + " or later, not " + c.macos.minimum_system_version + ": " + needs.file.filename().string() +
+           " was built for it." +
+           (needs.file.string().rfind(resources.string(), 0) == 0  // the developer's own program, not ours
+                ? ""
+                : "\n  The axtui from a release, rather than one built from source, makes apps for macOS 12 and later."));
+    }
+    write_file(root / "Contents" / "Info.plist", info_plist(listed, exe_name, has_icon));
     // Apple silicon runs only signed code. Ad hoc ("-") runs on this Mac; a Developer ID runs on others.
     if (!pkg::sign_app(root, c.macos, error)) return std::nullopt;
 #elif !defined(_WIN32)
@@ -472,6 +565,9 @@ std::optional<Built> build_app(const AppConfig& c, const fs::path& out_dir, std:
   } catch (const fs::filesystem_error& e) {
     return die(std::string("couldn't write the app: ") + e.what());
   }
+  if (const std::string outside = outside_program(c); !outside.empty())
+    warn("this app runs " + outside + ", which isn't inside it, so it only works where " + outside + (c.exec.empty() ? " and what it runs are" : " is") +
+         " installed.\n  To share it, make your program a single file and bundle that with app.exec (docs/desktop.md, \"Bundling your program\").");
   return Built{root, launcher};
 }
 
@@ -830,6 +926,7 @@ int main(int argc, char** argv) {
   if (args->command == "init") return cmd_init(*args);
   if (args->command == "check") return cmd_check(*args);
   if (args->command == "run") return cmd_run(*args);
+  if (args->command == "mcp") return cmd_mcp(*args);
   if (args->command == "build") return cmd_build(*args);
   if (args->command == "package") return cmd_package(*args);
   if (args->command == "notarize") return cmd_notarize(*args);

@@ -2,6 +2,7 @@
 
 #include <toml++/toml.hpp>
 
+#include "keys.hpp"
 #include "sign.hpp"
 
 #include <cctype>
@@ -115,8 +116,8 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
   };
 
   for (auto&& [key, value] : t)
-    if (key != "app" && key != "window" && key != "env" && key != "macos" && key != "update")
-      return fail("unknown section [" + std::string(key.str()) + "]; expected [app], [window], [env], [macos] or [update]");
+    if (key != "app" && key != "window" && key != "env" && key != "macos" && key != "update" && key != "agent")
+      return fail("unknown section [" + std::string(key.str()) + "]; expected [app], [window], [env], [macos], [update] or [agent]");
 
   const auto app = t["app"];
   if (!app.is_table()) return fail("missing the [app] section");
@@ -158,7 +159,7 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
   if (const auto win = t["window"]; win) {
     if (!win.is_table()) return fail("[window] must be a section");
     for (auto&& [key, value] : *win.as_table()) {
-      static const char* known[] = {"title", "lock_title", "size", "font", "font_size", "padding", "background", "foreground", "titlebar"};
+      static const char* known[] = {"title", "lock_title", "size", "font", "font_size", "padding", "background", "foreground", "titlebar", "mode", "hotkey", "menubar_icon"};
       bool ok = false;
       for (const char* k : known) ok = ok || key == k;
       if (!ok) return fail("unknown key window." + std::string(key.str()));
@@ -187,6 +188,19 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
     w.titlebar = win["titlebar"].value_or(w.titlebar);
     if (w.titlebar != "native" && w.titlebar != "transparent" && w.titlebar != "inline" && w.titlebar != "none")
       return fail("window.titlebar must be \"native\", \"transparent\", \"inline\" or \"none\"");
+    const std::string mode = win["mode"].value_or(std::string("window"));
+    if (mode != "window" && mode != "menubar") return fail("window.mode must be \"window\" or \"menubar\"");
+    w.menubar = mode == "menubar";
+    w.hotkey = win["hotkey"].value_or(std::string());
+    if (!w.hotkey.empty()) {
+      const auto keys = parse_keys(w.hotkey);
+      if (!keys || !keys->modified()) return fail("window.hotkey must be a key with cmd, ctrl or alt, like \"cmd+shift+g\"");
+    }
+    if (const auto icon = win["menubar_icon"].value<std::string>()) {
+      w.menubar_icon = resolve(base, *icon);
+      std::error_code ec;
+      if (!fs::is_regular_file(w.menubar_icon, ec)) return fail("window.menubar_icon: no file at " + w.menubar_icon.string());
+    }
   }
 
   if (const auto mac = t["macos"]; mac) {
@@ -237,6 +251,14 @@ std::optional<AppConfig> load_config(const fs::path& file, std::string& error) {
       return fail("update.public_key must be the public key axtui keygen printed (base64, 44 characters)");
   }
 
+  if (const auto agent = t["agent"]; agent) {
+    if (!agent.is_table()) return fail("[agent] must be a section");
+    for (auto&& [key, value] : *agent.as_table())
+      if (key != "enabled") return fail("unknown key agent." + std::string(key.str()));
+    if (!agent["enabled"].is_boolean()) return fail("agent.enabled must be true or false");
+    c.agent = agent["enabled"].value_or(false);
+  }
+
   if (const auto env = t["env"]; env) {
     if (!env.is_table()) return fail("[env] must be a section");
     for (auto&& [key, value] : *env.as_table()) {
@@ -276,6 +298,10 @@ std::string to_toml(const AppConfig& c, const fs::path& relative_to) {
   o << "background = " << quote(w.background) << "\n";
   o << "foreground = " << quote(w.foreground) << "\n";
   o << "titlebar = " << quote(w.titlebar) << "\n";
+  if (w.menubar) o << "mode = \"menubar\"\n";
+  if (!w.hotkey.empty()) o << "hotkey = " << quote(w.hotkey) << "\n";
+  if (!w.menubar_icon.empty()) o << "menubar_icon = " << quote(rel(w.menubar_icon, relative_to)) << "\n";
+  if (c.agent) o << "\n[agent]\nenabled = true\n";
   if (c.update.enabled()) {
     o << "\n[update]\n";
     o << "feed = " << quote(c.update.feed) << "\n";

@@ -20,6 +20,12 @@
 //   padding = 4
 //   background = "16161a"
 //   foreground = "e6e6e6"
+//   mode = "window"                  # or menubar: a dropdown under an icon in the menu bar (macOS)
+//   hotkey = "cmd+shift+g"           # shows and hides the app from anywhere (macOS)
+//   menubar_icon = "menubar.png"     # black on clear, about 36x36; default: a terminal symbol
+//
+//   [agent]                          # AI agents that speak MCP (docs/agents.md)
+//   enabled = true                   # default false. The user is still asked before one gets in
 //
 //   [env]
 //   MY_APP_MODE = "desktop"
@@ -60,6 +66,9 @@ struct WindowConfig {
   // native: the system's title bar. transparent: the bar in the app's background colour, title still shown.
   // inline: no bar; the window buttons sit in the program's first row. none: no bar and no buttons.
   std::string titlebar = "transparent";
+  bool menubar = false;    // mode = "menubar"
+  std::string hotkey;      // empty: none
+  fs::path menubar_icon;   // absolute once loaded, or empty
 };
 
 struct MacConfig {
@@ -92,6 +101,7 @@ struct AppConfig {
   WindowConfig window;
   MacConfig macos;
   UpdateConfig update;
+  bool agent = false;  // [agent] enabled: AI agents may ask to read and use the app
 
   // The program and its arguments, ready to start.
   std::vector<std::string> argv() const;
