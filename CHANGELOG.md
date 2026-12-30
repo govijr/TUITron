@@ -19,6 +19,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 - Windows: `app.icon` and the app's name and version go into the `.exe`, and `axtui package` makes an installer
   (`Setup.exe`) when Inno Setup is there.
+- Windows: apps update themselves from the same signed feed as on macOS and Linux ([docs/updates.md](docs/updates.md)).
 
 ### Fixed
 - Windows: names and paths with letters outside English came out garbled.

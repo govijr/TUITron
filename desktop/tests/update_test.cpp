@@ -3,14 +3,20 @@
 // must be refused: another key, a version or app it wasn't signed for, a damaged download.
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 
 #include "feed.hpp"
 #include "sign.hpp"
 #include "updater.hpp"
+
+#if defined(_WIN32)
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 using namespace axhost;
 namespace fs = std::filesystem;
@@ -32,6 +38,9 @@ static std::string read(const fs::path& p) {
 #if defined(__APPLE__)
 static const char* kApp = "Test.app";
 static fs::path marker(const fs::path& app) { return app / "Contents" / "version.txt"; }
+#elif defined(_WIN32)
+static const char* kApp = "Test";
+static fs::path marker(const fs::path& app) { return app / "version.txt"; }
 #else
 static const char* kApp = "Test.AppImage";
 static fs::path marker(const fs::path& app) { return app; }
@@ -43,7 +52,14 @@ static fs::path make_archive(const fs::path& work, const std::string& version) {
   fs::remove_all(src);
   write(marker(src / kApp), "version " + version);
   const fs::path archive = work / ("Test-" + version + ".tar.gz");
+#if defined(_WIN32)
+  write(src / kApp / "axtui.toml", "new");
+  write(src / kApp / "Test.exe", "new");
+  write(src / kApp / "app" / "d\xc3\xa9j\xc3\xa0.txt", "new");
+  const std::string cmd = "cd /d \"" + (src / kApp).string() + "\" && %SystemRoot%\\System32\\tar.exe -czf ..\\..\\" + archive.filename().string() + " .";
+#else
   const std::string cmd = "COPYFILE_DISABLE=1 tar -czf '" + archive.string() + "' -C '" + src.string() + "' " + kApp;
+#endif
   CHECK(std::system(cmd.c_str()) == 0);
   return archive;
 }
@@ -73,13 +89,20 @@ static void versions() {
 
 int main() {
   versions();
-  const fs::path work = fs::temp_directory_path() / ("axtui-update-test-" + std::to_string(::getpid()));
+  const fs::path work = fs::temp_directory_path() / ("axtui-update-test-" + std::to_string(getpid()));
   fs::remove_all(work);
   const fs::path installed = work / "Applications" / kApp;
   auto reset_app = [&] {
     fs::remove_all(installed);
     write(marker(installed), "version 1.0.0");
+#if defined(_WIN32)
+    write(installed / "axtui.toml", "old");
+    write(installed / "Test.exe", "old");
+    write(installed / "app" / "gone.txt", "old");
+    write(installed / "unins000.exe", "not the app's");
+#endif
   };
+  auto url = [](const fs::path& p) { return (p.string()[0] == '/' ? "file://" : "file:///") + p.generic_string(); };
   reset_app();
 
   const auto seed = *sign::generate();
@@ -96,10 +119,10 @@ int main() {
     update::Feed f;
     f.version = version;
     f.notes = "Better.";
-    f.platforms[plat] = {"file://" + archive.string(), sig, size};
+    f.platforms[plat] = {url(archive), sig, size};
     write(work / "feed.json", update::to_json(f));
     update::Settings s;
-    s.feed_url = "file://" + (work / "feed.json").string();
+    s.feed_url = url(work / "feed.json");
     s.public_key = pub;
     s.app_id = id;
     s.version = "1.0.0";
@@ -111,7 +134,7 @@ int main() {
   const std::string good = signature(archive, "1.1.0", id, seed);
   std::string message;
   update::Prepared p;
-  auto untouched = [&] { return read(marker(installed)) == "version 1.0.0" && !fs::exists(installed.parent_path() / (std::string(".") + kApp + ".update")); };
+  auto untouched = [&] { return read(marker(installed)) == "version 1.0.0" && !fs::exists(installed.parent_path() / (std::string(".") + kApp + ".update")) && !fs::exists(installed / ".update"); };
 
   // Refused: each leaves the app as it was, and nothing behind.
   {
@@ -151,6 +174,13 @@ int main() {
     int left = 0;
     for (const auto& e : fs::directory_iterator(installed.parent_path())) left += e.path().filename() != kApp;
     CHECK(left == 0);  // no stage, no old copy
+#if defined(_WIN32)
+    std::set<std::string> names;
+    for (const auto& e : fs::directory_iterator(installed)) names.insert(e.path().filename().string());
+    CHECK((names == std::set<std::string>{"Test.exe", "app", "axtui.toml", "unins000.exe", "version.txt"}));
+    CHECK(read(installed / "Test.exe") == "new" && !fs::exists(installed / "app" / "gone.txt"));
+    CHECK(read(installed / "app" / fs::path(L"d\u00e9j\u00e0.txt")) == "new");
+#endif
   }
   // A prepared update that has gone missing isn't installed, and the app stays.
   {
@@ -161,6 +191,23 @@ int main() {
     std::string error;
     CHECK(!update::install(s, p, error) && read(marker(installed)) == "version 1.0.0");
   }
+
+#if defined(_WIN32)
+  // A file somebody has open can't be moved: everything goes back as it was.
+  {
+    reset_app();
+    const auto s = feed("1.1.0", good, size, platform);
+    CHECK(update::prepare(s, p, message) == update::Outcome::Ready);
+    std::string error;
+    {
+      std::ifstream held(marker(installed));
+      CHECK(!update::install(s, p, error) && error.find("in use") != std::string::npos);
+    }
+    CHECK(read(marker(installed)) == "version 1.0.0" && read(installed / "Test.exe") == "old" && fs::exists(installed / "app" / "gone.txt"));
+    CHECK(update::install(s, p, error));  // and it can be tried again
+    CHECK(read(marker(installed)) == "version 1.1.0");
+  }
+#endif
 
   fs::remove_all(work);
   std::printf(failures ? "%d failed\n" : "ok\n", failures);

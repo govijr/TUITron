@@ -29,6 +29,7 @@ enum class Command : int {
   Settings,          // opens the settings window a program described
   DisconnectAgents,
   ClickedAway,       // a click outside the dropdown
+  SessionEnding,     // Windows is signing the user out, or an installer wants the app closed
   Toggle,            // shows or hides the app: the menu bar icon and the global shortcut
 };
 

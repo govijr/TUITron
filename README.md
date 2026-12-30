@@ -12,8 +12,8 @@ AXTUI has two parts that work together or on their own:
 The packaged gallery app is about 11 MB, and `hello` is 155 KB.
 
 > **Status: early.** macOS is where it's used and tested most. Windows is a beta: CI runs real programs in real windows
-> there, with the tray, native API, agents and an installer, but it has had little use by hand, apps don't update themselves, and the
-> library and drawing mode don't run. Linux is built and tested in CI, and hasn't been tried by hand.
+> there, with the tray, native API, agents and an installer, but it has had little use by hand, and the library and
+> drawing mode don't run. Linux is built and tested in CI, and hasn't been tried by hand.
 
 ## Install
 

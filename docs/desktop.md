@@ -183,7 +183,7 @@ the taskbar, the tray and Task Manager show them.
 
 - installs for the current user, into `%LOCALAPPDATA%\Programs`, so it doesn't ask for an administrator;
 - adds a Start menu entry, and offers a desktop icon and, for tray apps, opening at sign-in;
-- closes the app if it's open and replaces it, when it's a newer version;
+- closes the app if it's open and replaces it, when it's run again with another version;
 - uninstalls from Settings > Apps. Files the app itself made elsewhere stay.
 
 Don't change `app.id` between versions: it's how Windows knows they're the same app. `axtui` doesn't sign either file yet, so

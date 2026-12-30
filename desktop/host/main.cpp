@@ -37,6 +37,7 @@
 #include "agent.hpp"
 #include "config.hpp"
 #include "direct.hpp"
+#include "updater.hpp"
 #include "updates.hpp"
 #include "input.hpp"
 #include "native.hpp"
@@ -608,6 +609,10 @@ class App {
       case Command::Quit:
         quit_ = true;
         break;
+      case Command::SessionEnding:
+        updates_->not_now();
+        quit_ = true;
+        break;
       case Command::CloseWindow:
         if (o_.menubar) hide();
         else quit_ = true;
@@ -696,6 +701,10 @@ class App {
       case SDLK_COMMA:
         if (from_menu || !settings_) return from_menu;
         c = Command::Settings;
+        break;
+      case SDLK_U:
+        if (from_menu || !updates_->enabled()) return false;
+        c = Command::CheckForUpdates;
         break;
       case SDLK_D:
         if (from_menu || !agent_shown_) return false;
@@ -1559,6 +1568,7 @@ int main(int argc, char** argv) {
     return run_mcp(options->title, options->version, agent_socket(options->id), std::cin, std::cout);
   }
 #if defined(_WIN32)
+  update::after_relaunch();
   // The taskbar and Start menu tell apps apart by this, and the uninstaller looks for the mutex to see if one is open.
   SetCurrentProcessExplicitAppUserModelID(widen(options->id).c_str());
   CreateMutexW(nullptr, FALSE, widen("axtui-app-" + options->id).c_str());

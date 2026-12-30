@@ -10,9 +10,11 @@ there's a newer version it downloads it in the background, checks its signature,
 > [Later] [Restart Now]
 
 **Restart Now** swaps the new version in and opens it. **Later** installs it when the user quits. The app menu also
-has **Check for Updates…**, which always says what it found, including "You have the newest version".
+has **Check for Updates…** (on Windows it's in the menu behind the title bar's icon, or the tray icon's, and on
+Ctrl+Shift+U), which always says what it found, including "You have the newest version".
 
-Updates work on macOS (the `.app`) and Linux (the AppImage). Windows is not supported yet.
+Updates work on macOS (the `.app`), Linux (the AppImage) and Windows (the app's folder, whether it came from the
+installer or the zip).
 
 ## Setting it up
 
@@ -71,7 +73,8 @@ In CI, put the key file's last line in a secret named `AXTUI_UPDATE_KEY`, or pas
 }
 ```
 
-The platforms are `macos-arm64`, `macos-x86_64`, `linux-x86_64` and `linux-arm64`. Versions are compared part by part
+The platforms are `macos-arm64`, `macos-x86_64`, `linux-x86_64`, `linux-arm64` and
+`windows-x86_64`. Versions are compared part by part
 as numbers (1.10 is after 1.9), and a pre-release such as `1.3.0-beta.1` comes before `1.3.0`.
 
 ## What keeps it safe
@@ -87,11 +90,17 @@ as numbers (1.10 is after 1.9), and a pre-release such as `1.3.0-beta.1` comes b
   downloads go over `https` only. Redirects are followed only to other `https` addresses, as GitHub Releases needs.
 - **The swap is two renames on the same disk.** If the second one fails, the old version is put back. The new
   version is unpacked beside the app, in a hidden `.Name.app.update` folder that's removed afterwards.
+- **On Windows it's a few renames.** A running program's folder can't be renamed there, but its files can. The old ones are
+  moved into a hidden folder beside them and the new ones take their places. If any can't be moved, they all go back. The
+  next start deletes the old ones.
 
 ## When it can't update
 
 - If the folder the app is in can't be written to, the check says so before downloading anything.
 - macOS runs apps opened straight from Downloads from a read-only copy. Moving the app to Applications fixes that.
-- Apps built with `axtui build` and run from `dist/`, Linux app folders, and Windows don't update themselves. Use
+- Apps built with `axtui build` and run from `dist/` on a Mac, and Linux app folders, don't update themselves. Use
   the menu's Check for Updates to see the reason.
+- On Windows, everything the app came with is replaced, its `app` folder included. Keep the user's files somewhere else, such
+  as `%APPDATA%`. Files with other names beside the `.exe` are left alone. An update that's waiting isn't installed while the
+  user is signing out, as Windows may end the app halfway; it's offered again next time.
 - Background checks that fail stay quiet; they are written to the host's standard error.

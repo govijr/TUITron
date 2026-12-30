@@ -25,6 +25,7 @@ namespace axhost {
 namespace {
 
 constexpr UINT kTrayMessage = WM_APP + 1, kTrayId = 1;
+constexpr UINT kCheckItem = 0x1000;  // in the window's own menu, whose ids are multiples of 16
 constexpr UINT kFirstItem = 1000;  // menu ids: commands are below, the program's items from here
 
 MenuHooks g_hooks;
@@ -113,7 +114,11 @@ LRESULT CALLBACK window_proc(HWND w, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWO
   if (m == WM_QUERYENDSESSION) return TRUE;
   if (m == WM_ENDSESSION) {
     // An installer replacing the app, or the user signing out. Even in the tray, where closing the window only hides it.
-    if (wp) push_command(Command::Quit);
+    if (wp) push_command(Command::SessionEnding);
+    return 0;
+  }
+  if (m == WM_SYSCOMMAND && (wp & 0xfff0) == kCheckItem) {
+    push_command(Command::CheckForUpdates);
     return 0;
   }
   if (m == WM_COMMAND && lp == 0 && HIWORD(wp) == 0) {
@@ -396,6 +401,12 @@ bool SDLCALL dialog_keys(void*, MSG* m) { return !(g_settings && IsDialogMessage
 void install_menu(const std::string& app_name, MenuHooks hooks) {
   g_hooks = std::move(hooks);
   g_name = widen(app_name);
+  // There's no app menu, so it goes in the one behind the title bar's icon.
+  if (g_hooks.updates && g_window && !g_menubar) {
+    HMENU menu = GetSystemMenu(g_window, FALSE);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kCheckItem, L"Check for Updates\x2026");
+  }
 }
 std::string font_file_for(char32_t) { return ""; }
 

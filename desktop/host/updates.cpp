@@ -48,6 +48,8 @@ Updates::~Updates() {
 }
 
 void Updates::start() {
+  if (enabled())
+    if (std::string why; const auto app = update::current_app(why)) update::clean_up(*app);
   if (!enabled() || !config_.check_on_start) return;
   timer_ = SDL_AddTimer(
       kFirstCheckMs,

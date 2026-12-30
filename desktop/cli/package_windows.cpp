@@ -250,6 +250,9 @@ bool make_installer(const fs::path& app_dir, const fs::path& launcher, const App
   std::string said_name;  // a comma would end the message's argument
   for (char ch : name) said_name += ch == ',' ? std::string("%2c") : std::string(1, ch);
   s += "\n[Run]\nFilename: \"" + exe + "\"; Description: \"{cm:LaunchProgram," + said_name + "}\"; Flags: nowait postinstall skipifsilent\n";
+  // Updates replace and add files the installer didn't write, which the uninstaller doesn't know of.
+  s += "\n[UninstallDelete]\n";
+  for (const char* entry : {"app", "fonts", ".update", ".old-*", "*.dll"}) s += "Type: filesandordirs; Name: \"{app}\\" + std::string(entry) + "\"\n";
   // The uninstaller can't close it, and would leave behind whatever is in use.
   s += "\n[Code]\nfunction InitializeUninstall(): Boolean;\nbegin\n  Result := True;\n  while Result and CheckForMutexes('axtui-app-" + c.id + "') do\n"
        "    if UninstallSilent then Result := False\n"

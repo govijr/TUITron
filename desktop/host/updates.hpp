@@ -33,6 +33,8 @@ class Updates {
   // At exit, after the program has ended: installs an update the user accepted or put off,
   // and starts the new version if they chose to restart.
   void finish();
+  // The user is signing out, and the system may end the app at any moment: no time to replace its files.
+  void not_now() { install_at_exit_ = false; }
 
  private:
   struct Shared;

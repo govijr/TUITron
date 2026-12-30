@@ -894,7 +894,14 @@ int cmd_release(const Args& a) {
                 &out))
     return fail("couldn't make the archive:\n" + out);
 #elif defined(_WIN32)
-  return fail("updates aren't supported on Windows yet");
+  // What's in the folder, not the folder. Made from inside it under a plain name, so no path is on tar's command line.
+  const fs::path plain = out_dir / ".update.tar.gz";
+  fs::remove(plain, ec);
+  std::string out;
+  if (!pkg::run("cd /d " + pkg::quote(built->root.string()) + " && \"%SystemRoot%\\System32\\tar.exe\" -czf ..\\.update.tar.gz .", &out))
+    return fail("couldn't make the archive:\n" + out);
+  fs::rename(plain, archive, ec);
+  if (ec) return fail("couldn't write " + archive.string());
 #else
   const fs::path image = out_dir / (safe_name(c->name) + ".AppImage");
   if (!pkg::make_appimage(built->root, *c, image, error)) return fail(error);

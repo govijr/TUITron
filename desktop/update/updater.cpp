@@ -11,10 +11,7 @@
 
 #include "sign.hpp"
 
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
+#if !defined(_WIN32)
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -140,6 +137,7 @@ bool download(const std::string& url, const fs::path& to, uint64_t limit, bool a
   return false;
 }
 
+#if !defined(_WIN32)  // Windows' are in updater_windows.cpp
 std::optional<fs::path> current_app(std::string& why) {
 #if defined(__APPLE__)
   uint32_t size = 0;
@@ -160,9 +158,6 @@ std::optional<fs::path> current_app(std::string& why) {
     if (dir.extension() == ".app") return dir;
   why = "it isn't running as an app (axtui build makes one)";
   return std::nullopt;
-#elif defined(_WIN32)
-  why = "updates aren't supported on Windows yet";
-  return std::nullopt;
 #else
   if (const char* image = std::getenv("APPIMAGE"); image && *image) return fs::path(image);
   why = "only the AppImage (axtui package) can update itself";
@@ -170,12 +165,28 @@ std::optional<fs::path> current_app(std::string& why) {
 #endif
 }
 
-Outcome prepare(const Settings& s, Prepared& out, std::string& message) {
-#if defined(_WIN32)
-  (void)s, (void)out;
-  message = "Updates aren't supported on Windows yet.";
-  return Outcome::Failed;
+bool unpack(const fs::path& archive, const fs::path& into) { return run({"tar", "-xzf", archive.string(), "-C", into.string()}); }
+
+std::optional<fs::path> find_app(const Settings&, const fs::path& unpacked) {
+  fs::path app;
+  int found = 0;
+  std::error_code ec;
+  for (const auto& e : fs::directory_iterator(unpacked, ec)) {
+#if defined(__APPLE__)
+    const bool match = e.is_directory() && e.path().extension() == ".app";
 #else
+    const bool match = e.is_regular_file() && e.path().extension() == ".AppImage";
+#endif
+    if (match) app = e.path(), ++found;
+  }
+  return found == 1 ? std::optional(app) : std::nullopt;
+}
+
+void clean_up(const fs::path&) {}
+void after_relaunch() {}
+#endif
+
+Outcome prepare(const Settings& s, Prepared& out, std::string& message) {
   const auto key = sign::from_base64<32>(s.public_key);
   if (!key) {
     message = "The app's update key is missing or damaged, so it can't check updates.";
@@ -183,12 +194,16 @@ Outcome prepare(const Settings& s, Prepared& out, std::string& message) {
   }
   // The stage sits beside the app: swapping is then a rename on one disk, and a folder the user
   // can't write to is found out before anything is downloaded.
-  const fs::path stage = s.app.parent_path() / ("." + s.app.filename().string() + ".update");
+#if defined(_WIN32)
+  const fs::path writable = s.app, stage = s.app / ".update";  // the app is a folder, and its files are what's swapped
+#else
+  const fs::path writable = s.app.parent_path(), stage = writable / ("." + s.app.filename().string() + ".update");
+#endif
   std::error_code ec;
   fs::remove_all(stage, ec);
   fs::create_directories(stage / "new", ec);
   if (ec) {
-    message = "It can't update itself because it can't write to " + s.app.parent_path().string() + ".";
+    message = "It can't update itself because it can't write to " + writable.string() + ".";
     return Outcome::Failed;
   }
   auto fail = [&](std::string m) {
@@ -225,23 +240,13 @@ Outcome prepare(const Settings& s, Prepared& out, std::string& message) {
     return fail("The update's signature doesn't match this app's key, so it wasn't installed.");
 
   // Only now, signed by the developer, is it unpacked.
-  if (!run({"tar", "-xzf", archive.string(), "-C", (stage / "new").string()})) return fail("Couldn't unpack the update.");
+  if (!unpack(archive, stage / "new")) return fail("Couldn't unpack the update.");
   fs::remove(archive, ec);
-  fs::path staged;
-  int found = 0;
-  for (const auto& e : fs::directory_iterator(stage / "new", ec)) {
-#if defined(__APPLE__)
-    const bool match = e.is_directory() && e.path().extension() == ".app";
-#else
-    const bool match = e.is_regular_file() && e.path().extension() == ".AppImage";
-#endif
-    if (match) staged = e.path(), ++found;
-  }
-  if (found != 1) return fail("The update doesn't hold the app in the expected form.");
-  out = {feed->version, feed->notes, staged, stage};
+  const auto staged = find_app(s, stage / "new");
+  if (!staged) return fail("The update doesn't hold the app in the expected form.");
+  out = {feed->version, feed->notes, *staged, stage};
   message = "Version " + feed->version + " is ready.";
   return Outcome::Ready;
-#endif
 }
 
 void discard(const Prepared& p) {
@@ -249,6 +254,7 @@ void discard(const Prepared& p) {
   if (!p.stage_dir.empty()) fs::remove_all(p.stage_dir, ec);
 }
 
+#if !defined(_WIN32)
 bool install(const Settings& s, const Prepared& p, std::string& error) {
   std::error_code ec;
   if (!fs::exists(p.staged, ec)) {
@@ -280,12 +286,10 @@ bool install(const Settings& s, const Prepared& p, std::string& error) {
 bool relaunch(const fs::path& app) {
 #if defined(__APPLE__)
   return run({"/usr/bin/open", "-n", app.string()}, false);
-#elif defined(_WIN32)
-  (void)app;
-  return false;
 #else
   return run({app.string()}, false);
 #endif
 }
+#endif
 
 }  // namespace axhost::update

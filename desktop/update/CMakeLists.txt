@@ -2,6 +2,9 @@
 # a new version. Shared by the host (which installs updates) and the CLI (which makes them).
 find_package(CURL REQUIRED)
 add_library(axtui_update STATIC sign.cpp feed.cpp updater.cpp)
+if(WIN32)
+  target_sources(axtui_update PRIVATE updater_windows.cpp)
+endif()
 target_include_directories(axtui_update PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}
   # wire.hpp, the JSON reader and writer, is header-only and shared with the library.
   ${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include)
